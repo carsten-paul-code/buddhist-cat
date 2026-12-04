@@ -777,6 +777,33 @@ file; nothing lost."
       (bcat-export--rechunk-gloss-tables)
       (should (equal (concat "* Text\n*a b c*\n\n" file-tables "\n") (buffer-string))))))
 
+(ert-deftest bcat-export-table-under-a-check-line-of-any-language ()
+  "Bug (4.12.2026, seen while reading the handout's templates): between
+the mark ⟦N⟧ and its table may stand the line that says what the
+padapāṭha check found.  The sentence files call it „Prüfen:“, and
+`bcat-export--under-mark-p' knew only that word — the handout in two
+parts prints the word of its language („Check:“ in an English one,
+3.12.).  Under such a line the table was no segment's any more: not
+laid out for the page, no run (the same fault as 18.11., TĀ 1016, with
+the original in between)."
+  (dolist (label '("Prüfen" "Check"))
+    (with-temp-buffer
+      (insert "* Segments\n<<skt-306>>⟦306⟧ · [[tib-497][Tib. 497]]\n"
+              "@@latex:\\bcatorig{@@a b@@latex:}@@\n\n"
+              "*" label ":* the padapāṭha differs from the text\n\n"
+              "| a |\n| x |\n")
+      (goto-char (point-min))
+      (re-search-forward "^| a")
+      (goto-char (line-beginning-position))
+      (should (bcat-export--under-mark-p))))
+  ;; another paragraph with a label is no check line
+  (with-temp-buffer
+    (insert "* Segments\n⟦306⟧\n\n*Note:* a remark\n\n| a |\n| x |\n")
+    (goto-char (point-min))
+    (re-search-forward "^| a")
+    (goto-char (line-beginning-position))
+    (should-not (bcat-export--under-mark-p))))
+
 (ert-deftest bcat-export-table-runs ()
   "18.11. (Carsten, TĀ 1016): the tables of a segment are one run — the
 overview and what stands under its translation (the parts of the

@@ -1345,5 +1345,19 @@ source), as every PDF that goes with it."
               (should seen)
               (should (equal (list lang) (delete-dups seen))))))))))
 
+(defvar bcat-export--check-labels)
+
+(ert-deftest bcat-handout-check-label-known-to-the-export ()
+  "4.12.2026: the word the handout prints before what the padapāṭha
+check found („Check:“, „Prüfen:“ — `bcat-handout--labels') is one the
+export knows as the line between a mark ⟦N⟧ and its table
+\(`bcat-export--check-labels') — in every language of the handout, so
+that a new language cannot part the table of a segment from its mark
+unnoticed."
+  (should (boundp 'bcat-export--check-labels))
+  (dolist (lang bcat-handout--labels)
+    (should (member (alist-get 'check (cdr lang))
+                    (and (boundp 'bcat-export--check-labels) bcat-export--check-labels)))))
+
 (provide 'bcat-handout-test)
 ;;; bcat-handout-test.el ends here

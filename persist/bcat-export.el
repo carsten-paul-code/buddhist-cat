@@ -878,11 +878,19 @@ export lays the tables out anew (`bcat-export--rechunk-gloss-tables')."
   :type 'integer
   :group 'buddhist-cat)
 
+(defconst bcat-export--check-labels '("Prüfen" "Check")
+  "The words that open the line under a mark ⟦N⟧ saying what the
+padapāṭha check found: „Prüfen“ in the sentence files and their views,
+in the handout in two parts the word of its language
+\(`bcat-handout--labels', check).  `bcat-export--under-mark-p' looks
+past such a line.")
+
 (defun bcat-export--under-mark-p ()
   "Non-nil when above the table at point — blank lines skipped — stands
 a ⟦N⟧ mark, alone or as a heading (the file since 9.11.).  Between the
 mark and the table may stand the original (9.11.: a bold line in the
-file, \\bcatorig in the view) and under it „Prüfen:“ (16.11.) — 18.11.,
+file, \\bcatorig in the view) and under it „Prüfen:“ (16.11.; in an
+English handout „Check:“ — `bcat-export--check-labels', 4.12.) — 18.11.,
 TĀ 1016: with the original in between no table was a segment's any
 more, none was laid out for the page."
   (save-excursion
@@ -892,7 +900,8 @@ more, none was laid out for the page."
                             t)))))
       (and (funcall up)
            (progn
-             (when (looking-at "\\*Prüfen:\\* ") (funcall up))
+             (when (looking-at (concat "\\*" (regexp-opt bcat-export--check-labels) ":\\* "))
+               (funcall up))
              (when (looking-at "@@latex:\\\\bcatorig{@@\\|\\*[^* \n][^\n]*\\*[ \t]*$") (funcall up))
              (looking-at "\\(?:\\*+ \\)?\\(?:<<[^>\n]*>>\\)?⟦[0-9]+⟧[^\n]*$"))))))
 
