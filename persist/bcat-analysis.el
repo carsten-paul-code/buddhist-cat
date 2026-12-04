@@ -432,7 +432,7 @@ it Claude named Śālinī for a Nardaṭaka."
 ;; Bilingual (§5.74, Carsten 30.10.): the Sanskrit request above, then
 ;; one for the Tibetan translation.
 
-(defun bcat-analysis-tibetan-system-prompt (target)
+(defun bcat-analysis-tibetan-system-prompt (target &optional bhasya)
   "System prompt of the Tibetan request of a bilingual sentence (§5.74,
 Carsten 30.10.: the class reads and translates the Sanskrit, then reads
 the Tibetan aloud and discusses where it differs; the Tibetan file of
@@ -441,11 +441,15 @@ TARGET: the whole Tibetan analysis (the rules of the Tibetan contract)
 plus, per Tibetan segment, the Sanskrit segment it translates, the
 differences per Sanskrit segment — none where there is nothing („wenn
 nichts da ist bitte weg lassen“) — and the rendering of the sentence.
-Constant per document."
+BHASYA: the Tibetan file of a verse pair has the bhāṣya below the verse
+\(MSA) — the answer has `bhasya_translation' too, the Tibetan bhāṣya
+translated from the Tibetan (Carsten 3.12.: the Tibetan file carried
+the translation of the Sanskrit bhāṣya word for word).  Constant per
+document."
   (let ((lang (bcat-analysis--language target)))
     (format "You prepare the Tibetan translation of one sentence of a Sanskrit Buddhist text for a university reading class that reads and translates the Sanskrit first, then reads the Tibetan aloud, analyses it and discusses where it differs from the Sanskrit. Work segment by segment, then on the whole sentence. Answer with ONE JSON object and nothing else (no prose, no code fence):
 
-{\"segments\": [{\"num\": <Tibetan segment number>, \"sanskrit\": <Sanskrit segment number>, \"words\": [{\"wylie\": \"…\", \"gloss\": \"…\", \"function\": \"…\"}], \"translation\": \"…\", \"references\": [{\"name\": \"…\", \"text\": \"…\"}], \"shift\": \"…\", \"structure\": \"…\", \"note\": \"…\", \"concepts\": \"…\"}], \"differences\": [{\"sanskrit\": <Sanskrit segment number>, \"text\": \"…\"}], \"grammar\": \"…\", \"translation\": \"…\", %s, \"rendering\": \"…\"}
+{\"segments\": [{\"num\": <Tibetan segment number>, \"sanskrit\": <Sanskrit segment number>, \"words\": [{\"wylie\": \"…\", \"gloss\": \"…\", \"function\": \"…\"}], \"translation\": \"…\", \"references\": [{\"name\": \"…\", \"text\": \"…\"}], \"shift\": \"…\", \"structure\": \"…\", \"note\": \"…\", \"concepts\": \"…\"}], \"differences\": [{\"sanskrit\": <Sanskrit segment number>, \"text\": \"…\"}], \"grammar\": \"…\", \"translation\": \"…\", %s, \"rendering\": \"…\"%s}
 
 Rules:
 - segments: one entry per given Tibetan segment, same numbers, same order.
@@ -453,18 +457,25 @@ Rules:
 %s
 - differences: one entry for each Sanskrit segment whose Tibetan says or reads something different — another sense or term (udbhāvanatā \"bringing to light\" rendered brjod pa \"stating\"), an addition or omission, another construction, a different reading of the Sanskrit; one to three sentences, Sanskrit and Tibetan words in /italic/. No entry where the Tibetan renders the Sanskrit faithfully: word order, particles, a plural marker or the question formula are no difference.
 - rendering: the Tibetan translation of the whole sentence in two to five sentences — how it reproduces the structure, how it renders the key terms, where it shifts the sense; Sanskrit and Tibetan words in /italic/.
-- JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
+%s- JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
 - Write glosses, notes and explanations in %s. Never mention yourself."
-            bcat-analysis--comparison-schema (bcat-analysis--tibetan-rules lang) lang)))
+            bcat-analysis--comparison-schema
+            (if bhasya ", \"bhasya_translation\": \"…\"" "")
+            (bcat-analysis--tibetan-rules lang)
+            (if bhasya
+                "- bhasya_translation: the Tibetan bhāṣya on this verse, given below the segments, translated whole from the Tibetan as it stands — not from the Sanskrit, and no copy of a translation of the Sanskrit bhāṣya: where the Tibetan words or construes it differently, the translation shows it; the key terms with the Tibetan (Wylie) in parentheses; \"\" when no bhāṣya is given.\n"
+              "")
+            lang)))
 
-(defun bcat-analysis-tibetan-user-prompt (sent-num verse sanskrit tibetan refs &optional context second lectures)
+(defun bcat-analysis-tibetan-user-prompt (sent-num verse sanskrit tibetan refs &optional context second lectures bhasya)
   "User prompt of the Tibetan request for sentence SENT-NUM (VERSE its
 :VERSE: or nil): SANSKRIT ((NUM TEXT TRANSLATION) …) the Sanskrit
 segments as transmitted with the translation of the Sanskrit answer,
 TIBETAN ((NUM TIBETAN WYLIE) …), REFS ((NAME . TEXT) …) the reference
 translations of the Tibetan, CONTEXT the #+TIBETAN_CLAUDE_CONTEXT lines
 \(the Tibetan source's), SECOND and LECTURES as in
-`bcat-analysis-user-prompt'."
+`bcat-analysis-user-prompt', BHASYA the lines of the Tibetan bhāṣya on
+the verse in Wylie, to be translated (`bhasya_translation', 3.12.)."
   (concat
    (if context (concat (mapconcat #'identity context "\n") "\n\n") "")
    (format "Sentence %d%s — Sanskrit segments:\n" sent-num (if verse (format " (%s)" verse) ""))
@@ -473,6 +484,10 @@ translations of the Tibetan, CONTEXT the #+TIBETAN_CLAUDE_CONTEXT lines
    "\n\nTibetan segments:\n"
    (mapconcat (lambda (s) (bcat-analysis--segment-entry (nth 0 s) (nth 1 s) (nth 2 s)))
               tibetan "\n")
+   (if bhasya
+       (concat "\n\nBhāṣya on this verse — Tibetan, to translate (bhasya_translation):\n"
+               (string-join bhasya " "))
+     "")
    (bcat-analysis--references-block refs)
    (bcat-analysis--comparison-block refs lectures)
    (if second (bcat-analysis--second-request second) "")

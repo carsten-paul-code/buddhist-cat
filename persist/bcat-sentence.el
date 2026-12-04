@@ -1716,8 +1716,9 @@ from TIBETAN, the answer of the Tibetan request (TREFS the references
 sent with it), with the Sanskrit segments SANSKRIT as the Sanskrit file
 has them, HINT the hint on the bhāṣya from the Sanskrit answer,
 ASSIGNMENT the Tibetan segments' Sanskrit ones (for the commentary
-links), SANSKRIT-TRANSLATION the Sanskrit sentence's (its part, 1.11.).
-Returns the file."
+links), SANSKRIT-TRANSLATION the Sanskrit sentence's (its part, 1.11.),
+BHASYA-TRANSLATION the bhāṣya's — of the Tibetan when the Tibetan
+answer has one (3.12.), else the Sanskrit answer's.  Returns the file."
   (let* ((n (plist-get sentence :sent-num))
          (parallel (bcat-sentence-parallel-source source-file))
          ;; The Tibetan sentence's own number (MSA: 64 for the Sanskrit 36).
@@ -1781,15 +1782,19 @@ SOURCE-FILE: the Sanskrit segments with the translations of the
 Sanskrit answer PARSED, the Tibetan ones with Wylie, TREFS the
 reference translations of the Tibetan, the Tibetan source's
 #+TIBETAN_CLAUDE_CONTEXT and the zettels of the Tibetan terms
-\(`bcat-sentence--context-with-zettels')."
+\(`bcat-sentence--context-with-zettels').  A verse pair (MSA: the
+Tibetan file has the bhāṣya below the verse) asks for the translation
+of the Tibetan bhāṣya too (3.12.)."
   (let* ((n (plist-get sentence :sent-num))
+         (bhasya (and (bcat-sentence--paired-p source-file)
+                      (bcat-sentence--verse-mode-p source-file)))
          (meta (ignore-errors (tibetan-analysis--read-source-metadata source-file)))
          (partner (bcat-sentence-parallel-source source-file))
          (pmeta (ignore-errors (tibetan-analysis--read-source-metadata partner)))
          (tsegs (bcat-sentence--parallel-segs n source-file))
          (own (mapcar (lambda (c) (cons (bcat-analysis--num c) (bcat-analysis--field c 'translation)))
                       (alist-get 'segments parsed))))
-    (cons (bcat-analysis-tibetan-system-prompt (or (plist-get meta :target-lang) "en"))
+    (cons (bcat-analysis-tibetan-system-prompt (or (plist-get meta :target-lang) "en") bhasya)
           (bcat-analysis-tibetan-user-prompt
            n (plist-get sentence :verse)
            (mapcar (lambda (s) (list (car s) (cdr s) (cdr (assq (car s) own))))
@@ -1802,7 +1807,9 @@ reference translations of the Tibetan, the Tibetan source's
            (bcat-sentence--context-with-zettels
             nil tsegs partner
             (or (plist-get pmeta :claude-context) (plist-get meta :claude-context)))
-           (bcat-sentence--second-language sentence source-file)))))
+           (bcat-sentence--second-language sentence source-file)
+           nil
+           (and bhasya (cdr (bcat-sentence--bhasya-texts n source-file)))))))
 
 (defun bcat-sentence--tibetan-land (file sentence source-file refs parsed trefs response)
   "Finish the bilingual FILE with the Tibetan answer RESPONSE (PARSED the
@@ -1822,7 +1829,12 @@ FILE as the Sanskrit answer left it when the answer is unreadable."
                                         (alist-get 'bhasya-hint context)
                                         (alist-get 'assignment context)
                                         (alist-get 'translation context)
-                                        (alist-get 'bhasya-translation context))))
+                                        ;; 3.12.: the Tibetan bhāṣya in its own
+                                        ;; translation, when the answer has one
+                                        (let ((own (bcat-analysis--field tibetan 'bhasya_translation)))
+                                          (if (string-empty-p own)
+                                              (alist-get 'bhasya-translation context)
+                                            own)))))
       (bcat-status-step file :tibetan "Tibetisch ✓")
       (run-hook-with-args 'bcat-sentence-after-fetch-functions file)
       file)))

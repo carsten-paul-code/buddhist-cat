@@ -312,6 +312,59 @@ verse files as *Translation:*, C-c u L keeps it, the dossier shows it."
 ;; Lemmata: which pāda a commentary segment quotes
 ;; ----------------------------------------------------------------------------
 
+(ert-deftest bcat-verse-bhasya-translation-of-the-tibetan ()
+  "Carsten 3.12. (through the MSA session): the Tibetan verse file
+carried the translation of the SANSKRIT bhāṣya word for word.  The
+Tibetan request of a verse pair gets the Tibetan bhāṣya and answers
+`bhasya_translation' — translated from the Tibetan —; it stands under
+*** Bhāṣya of the Tibetan file, the Sanskrit file keeps the translation
+of the Sanskrit.  A Tibetan answer without one: the Sanskrit one, as
+before (`bcat-verse-bhasya-translation')."
+  (bcat-commentary-test--with-msa
+    (let ((sa (replace-regexp-in-string
+               "\"bhasya_hint\": "
+               "\"bhasya_translation\": \"Now the fifth verse: by this fifth one …\", \"bhasya_hint\": "
+               bcat-commentary-test--verse-answer-sa t t))
+          (bo (replace-regexp-in-string
+               "\"rendering\": "
+               "\"bhasya_translation\": \"This fifth one establishes by an example …\", \"rendering\": "
+               bcat-commentary-test--verse-answer-bo t t)))
+      (bcat-sentence-test--with-stubs
+          (lambda (kind)
+            (cond ((equal kind "bcat-tibetan") bo)
+                  ((string-prefix-p "bcat-commentary" kind) bcat-commentary-test--answer-16)
+                  (t sa)))
+        (bcat-sentence-test--fetch-n src 36)
+        (let ((pr (nth (cl-position "bcat-tibetan" kinds :test #'equal) prompts)))
+          (should (string-match-p "\"bhasya_translation\"" (car pr)))
+          (should (string-match-p "^- bhasya_translation: .*from the Tibetan" (car pr)))
+          (should (string-match-p (regexp-quote "lnga pa 'dis ni thams cad du song ba") (cdr pr))))
+        (let ((skt (bcat-sentence-test--text-of (tibetan-sentence--filepath 36 folder src)))
+              (tib (bcat-sentence-test--text-of (tibetan-sentence--filepath 64 tfolder tsrc))))
+          (should (string-match "^\\*\\*\\* Bhāṣya\n" skt))
+          (should (string-match-p "^\\*Translation:\\* Now the fifth verse: by this fifth one …$"
+                                  (substring skt (match-end 0))))
+          (should-not (string-match-p "This fifth one establishes" skt))
+          (should (string-match "^\\*\\*\\* Bhāṣya\n" tib))
+          (should (string-match-p "^\\*Translation:\\* This fifth one establishes by an example …$"
+                                  (substring tib (match-end 0))))
+          (should-not (string-match-p "Now the fifth verse" tib)))))))
+
+(ert-deftest bcat-tibetan-prompt-bhasya-only-for-a-verse-pair ()
+  "The Tibetan request asks for `bhasya_translation' only where a
+Tibetan file of its own takes it — a verse pair (MSA); elsewhere (AS,
+one bilingual file) the prompt is as before."
+  (should-not (string-match-p "bhasya" (bcat-analysis-tibetan-system-prompt "en")))
+  (should (string-match-p "\"bhasya_translation\"" (bcat-analysis-tibetan-system-prompt "en" t)))
+  (should-not (string-match-p "Bhāṣya"
+                              (bcat-analysis-tibetan-user-prompt
+                               36 "MSA IX.16" '((92 "yathā" "Just as")) '((139 "ཇི་ལྟར" "ji ltar")) nil)))
+  (should (string-match-p
+           (regexp-quote "\n\nBhāṣya on this verse — Tibetan, to translate (bhasya_translation):\nlnga pa 'dis ni/ dpes sgrub par byed do/ /")
+           (bcat-analysis-tibetan-user-prompt
+            36 "MSA IX.16" '((92 "yathā" "Just as")) '((139 "ཇི་ལྟར" "ji ltar")) nil
+            nil nil nil '("lnga pa 'dis ni/" "dpes sgrub par byed do/ /")))))
+
 (defconst bcat-commentary-test--padas
   '((139 . "ji ltar chu yi snod chag na/ /")
     (140 . "zla ba'i gzugs brnyan mi snang ba/ /")
