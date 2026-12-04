@@ -855,16 +855,63 @@ segments, cut between sentences."
     (when chunk (push (nreverse chunk) chunks))
     (nreverse chunks)))
 
-(defun bcat-commentary-incomplete-p (section commentary-source)
-  "Non-nil while the commentary document of SECTION is missing or not
-fully analysed."
+(defun bcat-commentary--doc-division (doc)
+  "The sentences the commentary document DOC is written in, with their
+segments: ((SENTENCE SEGMENT …) …) as its * Philology has them — a
+document of the old order read as the new (`bcat-commentary-doc-text').
+nil for a text without that part."
+  (let ((part (cdr (assoc "Philology" (cdr (bcat-commentary--l1-sections (bcat-commentary-doc-text doc))))))
+        (out '()))
+    (dolist (line (and part (split-string part "\n")))
+      (cond ((string-match "\\`\\*\\* Sentence \\([0-9]+\\)\\_>" line)
+             (push (list (string-to-number (match-string 1 line))) out))
+            ((and out (string-match "\\`\\*\\*\\* Segment \\([0-9]+\\)\\_>" line))
+             (push (string-to-number (match-string 1 line)) (car out)))))
+    (nreverse (mapcar #'nreverse out))))
+
+(defun bcat-commentary--source-division (section commentary-source)
+  "The sentences of SECTION of COMMENTARY-SOURCE with their segments, as
+`bcat-commentary--doc-division' gives a document's."
+  (mapcar (lambda (s) (cons (plist-get s :sent-num) (mapcar #'car (plist-get s :segs))))
+          (bcat-commentary--sentences section commentary-source)))
+
+(defun bcat-commentary-stale-p (section commentary-source)
+  "Non-nil when the commentary document of SECTION is analysed in other
+sentences than SECTION of COMMENTARY-SOURCE has now — the source was
+divided anew after the analysis (3.12.2026, Sthiramati IX after M-x
+bcat-quotation-resentence; a sentence boundary moved by hand does the
+same).  Every segment may still have its translation: the document
+looked complete, and kept its old sentences for ever.  Told sentence by
+sentence, each with its segments — the same numbers divided otherwise
+count.  nil without a document, and for one without analysis (it is
+simply written anew, `open' in `bcat-commentary-state')."
   (let ((doc (bcat-commentary-file section commentary-source)))
-    ;; Only a missing analysis counts — not a missing DharmaMitra (30.10.:
-    ;; its daily limit; that would cost the whole commentary again).
-    (or (not (file-exists-p doc))
-        (eq 'full (bcat-sentence-fetch-state
-                   doc (cl-loop for s in (bcat-commentary--sentences section commentary-source)
-                                append (mapcar #'car (plist-get s :segs))))))))
+    (and (file-exists-p doc)
+         (string-match-p "^⟦[0-9]+⟧ " (bcat-sentence--text doc))
+         (not (equal (bcat-commentary--doc-division doc)
+                     (bcat-commentary--source-division section commentary-source))))))
+
+(defun bcat-commentary-state (section commentary-source)
+  "What C-c u G has to do for the commentary document of SECTION of
+COMMENTARY-SOURCE: `missing' — there is none; `stale' — it is analysed
+in other sentences than the source has now (`bcat-commentary-stale-p');
+`open' — not fully analysed; nil when it is complete."
+  (let ((doc (bcat-commentary-file section commentary-source)))
+    (cond
+     ((not (file-exists-p doc)) 'missing)
+     ((bcat-commentary-stale-p section commentary-source) 'stale)
+     ;; Only a missing analysis counts — not a missing DharmaMitra (30.10.:
+     ;; its daily limit; that would cost the whole commentary again).
+     ((eq 'full (bcat-sentence-fetch-state
+                 doc (cl-loop for s in (bcat-commentary--sentences section commentary-source)
+                              append (mapcar #'car (plist-get s :segs)))))
+      'open))))
+
+(defun bcat-commentary-incomplete-p (section commentary-source)
+  "Non-nil while the commentary document of SECTION is missing, not
+fully analysed, or analysed in sentences the source no longer has
+\(`bcat-commentary-state')."
+  (and (bcat-commentary-state section commentary-source) t))
 
 (defvar bcat-commentary--runs (make-hash-table :test #'equal)
   "Commentary document → the plist of its running C-c u G.")
@@ -1220,7 +1267,8 @@ Nothing while one runs already."
     (unless (gethash doc bcat-commentary--runs)
       (unless (file-exists-p doc)
         (bcat-commentary-create section commentary-source))
-      (let* ((sentences (bcat-commentary--sentences section commentary-source))
+      (let* ((stale (bcat-commentary-stale-p section commentary-source))
+             (sentences (bcat-commentary--sentences section commentary-source))
              (run (list :doc doc :section section :source commentary-source
                         :status-file status-file
                         :chunk-list (bcat-commentary--chunks sentences)
@@ -1230,7 +1278,10 @@ Nothing while one runs already."
         (when status-file
           (bcat-status-add doc (or (bcat-sentence--header-value doc "TITLE")
                                    (file-name-base doc))
-                           status-file))
+                           status-file)
+          ;; 3.12.: why a document that had its analysis is fetched again
+          (when stale
+            (bcat-status-step doc :state "Sätze der Quelle neu geteilt — neu analysiert")))
         (bcat-commentary--status run "DharmaMitra …")
         (run-at-time 0 nil #'bcat-commentary--dharmamitra run (plist-get run :chunk-list) 1)
         doc))))

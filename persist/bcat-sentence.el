@@ -561,6 +561,8 @@ footnote definitions in them at the end (`bcat-analysis-footnotes-last')."
 (declare-function bcat-commentary-section "bcat-commentary" (label lead commentary-source))
 (declare-function bcat-commentary-sections "bcat-commentary" (label lead commentary-source))
 (declare-function bcat-commentary-incomplete-p "bcat-commentary" (section commentary-source))
+(declare-function bcat-commentary-state "bcat-commentary" (section commentary-source))
+(declare-function bcat-commentary-label "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-file "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-fetch "bcat-commentary" (section commentary-source &optional status-file))
 (declare-function bcat-dossier-await "bcat-dossier" (verse-file doc))
@@ -2062,14 +2064,33 @@ from the same requests.  Returns (:sentences N :fired N :complete N
              ;; verse (Phywa pa: an introduction to the group and the
              ;; Section on the pair) — those still to be analysed
              ;; … as ((COMMENTARY . SECTION) …)
+             (covering (lambda (s)
+                         (cl-loop for commentary in commentaries
+                                  append (mapcar (lambda (sec) (cons commentary sec))
+                                                 (bcat-commentary-sections (plist-get s :section-label)
+                                                                           src commentary)))))
+             ;; 3.12.: a commentary analysed in other sentences than its
+             ;; source has now (divided anew, `bcat-commentary-stale-p')
+             ;; is fetched again with the verse — it replaces an analysis
+             ;; that is there, so that is asked first; on a no it stays.
+             (stale (and (not force)
+                         (delete-dups
+                          (cl-loop for s in sentences
+                                   append (cl-remove-if-not
+                                           (lambda (cs) (eq 'stale (bcat-commentary-state (cdr cs) (car cs))))
+                                           (funcall covering s))))))
+             (left (and stale
+                        (not (y-or-n-p
+                              (format "%s: %s — die Sätze der Quelle sind seit der Analyse neu geteilt. Kommentar neu analysieren (deine Einträge bleiben)? "
+                                      label
+                                      (mapconcat (lambda (cs) (bcat-commentary-label (cdr cs) (car cs)))
+                                                 stale ", "))))
+                        stale))
              (open-of (lambda (s)
-                        (cl-loop for commentary in commentaries
-                                 append (mapcar
-                                         (lambda (sec) (cons commentary sec))
-                                         (cl-remove-if-not
-                                          (lambda (sec) (or force (bcat-commentary-incomplete-p sec commentary)))
-                                          (bcat-commentary-sections (plist-get s :section-label)
-                                                                    src commentary))))))
+                        (cl-remove-if-not
+                         (lambda (cs) (and (not (member cs left))
+                                           (or force (bcat-commentary-incomplete-p (cdr cs) (car cs)))))
+                         (funcall covering s))))
              (states (mapcar (lambda (s)
                                (cons s (or (cond
                                             (force 'full)
@@ -2098,7 +2119,9 @@ from the same requests.  Returns (:sentences N :fired N :complete N
         (dolist (c states)
           (cond ((null (cdr c))
                  (bcat-status-step (funcall file-of (car c)) :state
-                                   "vollständig — nichts abgerufen (neu abrufen: C-u C-c u G)"))
+                                   (if (cl-intersection left (funcall covering (car c)) :test #'equal)
+                                       "vollständig — Kommentar bleibt in den alten Sätzen (neu: C-c u G)"
+                                     "vollständig — nichts abgerufen (neu abrufen: C-u C-c u G)")))
                 ((not go)
                  (bcat-status-step (funcall file-of (car c)) :state "Abruf abgelehnt"))))
         (when go

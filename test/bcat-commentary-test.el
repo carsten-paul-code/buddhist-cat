@@ -1407,6 +1407,141 @@ is asked for, `bcat-commentary-fetch-a-stale-document-on-a-yes'.)"
         (should (string-match-p "^\\* My Notes\nNotiz\\.$" text))
         (should (= 1 (with-temp-buffer (insert text) (how-many "^⟦627⟧ " (point-min) (point-max)))))))))
 
+;; ----------------------------------------------------------------------------
+;; The source divided anew after the analysis (3.12.: „Gliederung
+;; veraltet“ — here „Satzteilung“: „Gliederung“ is the sa bcad)
+;; ----------------------------------------------------------------------------
+
+(defun bcat-commentary-test--edit (file fn)
+  "Change the text of FILE with FN (called in a buffer holding it) and
+give it a later time: the sentences of a source are read again when its
+time changed (`bcat-sentence--sentences')."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (funcall fn)
+    (write-region (point-min) (point-max) file nil 0))
+  (set-file-times file (time-add (current-time) 5)))
+
+(defun bcat-commentary-test--join (file num)
+  "Sentence NUM of the source FILE goes into the one before it."
+  (bcat-commentary-test--edit
+   file (lambda ()
+          (re-search-forward (format "^\\*\\*\\* Sentence %d\n" num))
+          (replace-match ""))))
+
+(ert-deftest bcat-commentary-stale-when-the-source-is-divided-anew ()
+  "3.12. (Sthiramati IX after M-x bcat-quotation-resentence): a
+commentary document analysed in the sentences its source had then.
+Divided anew, the source has other sentences — but every segment still
+has its translation, so C-c u G took the document for complete and it
+kept the old sentences for ever.  A state of its own
+\(`bcat-commentary-state': `stale'), told from the sentences the
+document is written in against those of the source; a missing document
+is `missing', one without analysis `open', not stale."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (should-not (bcat-commentary-stale-p "Section IX.16" csrc))
+    (should-not (bcat-commentary-state "Section IX.16" csrc))
+    (should (eq 'missing (bcat-commentary-state "Section IX.15" csrc)))
+    (should-not (bcat-commentary-stale-p "Section IX.15" csrc))
+    ;; a document without analysis (C-c u A) is open, whatever its sentences
+    (bcat-commentary-create "Section IX.15" csrc)
+    (should (eq 'open (bcat-commentary-state "Section IX.15" csrc)))
+    ;; 259 goes into 258: the pāda with the one before it
+    (bcat-commentary-test--join csrc 259)
+    (should (bcat-commentary-stale-p "Section IX.16" csrc))
+    (should (eq 'stale (bcat-commentary-state "Section IX.16" csrc)))
+    (should (bcat-commentary-incomplete-p "Section IX.16" csrc))
+    (should (eq 'open (bcat-commentary-state "Section IX.15" csrc)))))
+
+(ert-deftest bcat-commentary-stale-by-the-division-not-the-numbers ()
+  "The same sentence numbers and the same segments, divided otherwise
+\(3.12.: 161 = 424, 162 = 425–427 where the first run had 161 = 424–427):
+stale all the same — the document is compared sentence by sentence."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    ;; 630 leaves 260 and opens 261
+    (bcat-commentary-test--edit
+     csrc (lambda ()
+            (re-search-forward "^\\*\\*\\* Sentence 261\n")
+            (replace-match "")
+            (goto-char (point-min))
+            (re-search-forward "^\\*\\*\\*\\* Segment 630\n")
+            (goto-char (match-beginning 0))
+            (insert "*** Sentence 261\n")))
+    (should (equal '(260 629) (let ((s (bcat-sentence--sentence 260 csrc)))
+                                (cons (plist-get s :sent-num) (mapcar #'car (plist-get s :segs))))))
+    (should (eq 'stale (bcat-commentary-state "Section IX.16" csrc)))))
+
+(ert-deftest bcat-commentary-old-order-is-not-stale ()
+  "MSA IX.60–62 stand in the old order (* Sentence 754 with ** Segment
+1780): read as the new one — a document whose sentences are those of
+the source is not stale, whatever order it has."
+  (bcat-commentary-test--with-msa
+    (make-directory cfolder t)
+    ;; the source with what the old document has: 258 = 626, 627; 259 = 628
+    (bcat-commentary-test--edit
+     csrc (lambda ()
+            (re-search-forward "^\\*\\*\\* Sentence 260\n")
+            (delete-region (match-beginning 0) (point-max))))
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder)))
+      (with-temp-file doc (insert bcat-commentary-test--old-document))
+      (should (equal '((258 626 627) (259 628)) (bcat-commentary--doc-division doc)))
+      (should-not (bcat-commentary-stale-p "Section IX.16" csrc))
+      (should-not (bcat-commentary-state "Section IX.16" csrc))
+      (bcat-commentary-test--join csrc 259)
+      (should (eq 'stale (bcat-commentary-state "Section IX.16" csrc))))))
+
+(ert-deftest bcat-commentary-fetch-a-stale-document-on-a-yes ()
+  "3.12., Carsten („gern bauen“): C-c u G on the verse then fetches the
+commentary alone — the verse is complete.  It replaces an analysis that
+is there, so it asks first; on a no nothing is fetched and the document
+stays as it is, on a yes ONE request for the commentary, and the
+document stands in the sentences of the source.  The status line of the
+document says why it was fetched."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (bcat-commentary-test--join csrc 259)
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+          (asked '()))
+      ;; no: nothing fetched, the document as it was
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) nil)))
+        (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+          (bcat-sentence-test--fetch-n src 36)
+          (should-not kinds)))
+      (should (= 1 (length asked)))
+      (should (string-match-p (regexp-quote (bcat-commentary-label "Section IX.16" csrc)) (car asked)))
+      (should (string-match-p "neu geteilt" (car asked)))
+      (should (string-match-p "^\\*\\* Sentence 259$" (bcat-sentence-test--text-of doc)))
+      (should (eq 'stale (bcat-commentary-state "Section IX.16" csrc)))
+      ;; yes: the commentary alone
+      (let ((bcat-status-show nil)
+            (bcat-status--entries (make-hash-table :test 'equal)))
+        (when (get-buffer bcat-status-buffer-name) (kill-buffer bcat-status-buffer-name))
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (_prompt) t)))
+          (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+            (bcat-sentence-test--fetch-n src 36)
+            (should (equal '("bcat-commentary-1") kinds))))
+        (should (string-match-p "Sätze der Quelle neu geteilt"
+                                (with-current-buffer bcat-status-buffer-name (buffer-string))))
+        (kill-buffer bcat-status-buffer-name))
+      (let ((text (bcat-sentence-test--text-of doc)))
+        (should-not (string-match-p "^\\*\\* Sentence 259$" text))
+        (should (string-match-p "^⟦628⟧ \\*Translation:\\* the reflection of the moon" text))
+        (should (equal '(258 626 627 628) (car (bcat-commentary--doc-division doc)))))
+      (should-not (bcat-commentary-state "Section IX.16" csrc))
+      ;; and again: complete, no question
+      (setq asked '())
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) nil)))
+        (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+          (bcat-sentence-test--fetch-n src 36)
+          (should-not kinds)))
+      (should-not asked))))
+
 (ert-deftest bcat-commentary-export-info ()
   "The commentary's PDF goes beside the verse's: on the reMarkable in the
 folder of the work the verses belong to, named after the document; on
