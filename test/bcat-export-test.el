@@ -2043,6 +2043,194 @@ carries the running head."
       (delete-directory dir t))))
 
 ;; ----------------------------------------------------------------------------
+;; The notice in every PDF (3.12.2026)
+;; ----------------------------------------------------------------------------
+
+(defun bcat-export-test--copy-text (export file &rest args)
+  "The text the function EXPORT (applied to FILE and ARGS) hands to
+LaTeX: the export copy after the functions of
+`org-export-before-processing-functions' — the LaTeX run stubbed."
+  (require 'ox-latex)
+  (let ((text nil))
+    (cl-letf (((symbol-function 'org-latex-export-to-pdf)
+               (lambda (&rest _)
+                 (let ((src (buffer-string))
+                       (fns org-export-before-processing-functions)
+                       (pdf (concat (file-name-sans-extension (buffer-file-name)) ".pdf")))
+                   (with-temp-buffer
+                     (insert src)
+                     (delay-mode-hooks (org-mode))
+                     (dolist (f fns) (when (functionp f) (funcall f 'latex)))
+                     (setq text (buffer-string)))
+                   pdf))))
+      (apply export file args))
+    text))
+
+(ert-deftest bcat-export-disclaimer-lines ()
+  "Carsten 3.12.2026 (he shares the handouts with his reading class):
+every PDF the tool sets carries a notice — the long form in a frame on
+page 1, the short one at the foot of every page, in the language of the
+document's fixed words.  The lines are header lines of the export copy;
+a language without a notice gets the English one, no notice at all
+\(`bcat-export-disclaimer' nil) gives nothing; the texts are LaTeX-safe."
+  (let ((en (bcat-export-disclaimer-lines "en"))
+        (de (bcat-export-disclaimer-lines "de")))
+    (should (string-match-p "For private study within the reading class only\\. Contains copyrighted translations and excerpts; do not copy, upload or redistribute\\." en))
+    (should (string-match-p "Private study only · not for redistribution" en))
+    (should (string-match-p "Nur zum privaten Studium innerhalb der Lektüreklasse\\. Enthält urheberrechtlich geschützte Übersetzungen und Auszüge; nicht vervielfältigen, hochladen oder weitergeben\\." de))
+    (should (string-match-p "Nur zum privaten Studium · nicht zur Weitergabe" de))
+    (should-not (string-match-p "Private study only" de))
+    (dolist (l (split-string en "\n" t))
+      (should (string-prefix-p "#+LATEX_HEADER: " l)))
+    (should (string-suffix-p "\n" en))
+    ;; the frame once (\bcatdisclaimer), the short form on every page
+    (should (string-match-p (regexp-quote "\\newcommand{\\bcatdisclaimer}") en))
+    (should (string-match-p (regexp-quote "\\AddToHook{shipout/background}") en))
+    (should (equal en (bcat-export-disclaimer-lines "fr")))
+    (should (equal en (bcat-export-disclaimer-lines nil))))
+  (let ((bcat-export-disclaimer '(("en" "A & B 50%" "x_y"))))
+    (should (string-match-p (regexp-quote "A \\& B 50\\%") (bcat-export-disclaimer-lines "en")))
+    (should (string-match-p (regexp-quote "x\\_y") (bcat-export-disclaimer-lines "en"))))
+  (let ((bcat-export-disclaimer nil))
+    (should (equal "" (bcat-export-disclaimer-lines "en")))))
+
+(ert-deftest bcat-export-disclaimer-in-the-export-copy ()
+  "The notice goes into the export copy: its header lines, and the frame
+\(#+LATEX: \\bcatdisclaimer) before the first line of the body — after
+the keywords, a comment block and the blank lines at the top, above the
+first paragraph or heading („gut sichtbar auf Seite 1“).  The language:
+the one who sets the PDF says (`bcat-export-language'), else the
+document's own #+LANGUAGE, else English."
+  (cl-flet ((run (text)
+              (with-temp-buffer
+                (insert text)
+                (bcat-export--disclaimer)
+                (buffer-string))))
+    (let ((out (run "#+TITLE: T\n#+OPTIONS: toc:nil\n#+begin_comment\nnote\n\n* not a heading\n#+end_comment\n\nIntro.\n\n* Reading\nText.\n")))
+      (should (string-match-p "For private study within the reading class only" out))
+      (should (string-match-p "#\\+end_comment\n\n#\\+LATEX: \\\\bcatdisclaimer\nIntro\\.\n" out))
+      (should (= 1 (cl-count-if (lambda (l) (equal l "#+LATEX: \\bcatdisclaimer"))
+                                (split-string out "\n")))))
+    ;; a heading right after the keywords: above it
+    (should (string-match-p "toc:nil\n#\\+LATEX: \\\\bcatdisclaimer\n\\* Reading\n"
+                            (run "#+TITLE: T\n#+OPTIONS: toc:nil\n* Reading\nText.\n")))
+    ;; a drawer of the file and a comment line are no body
+    (should (string-match-p ":END:\n# generated\n#\\+LATEX: \\\\bcatdisclaimer\nText\\.\n"
+                            (run ":PROPERTIES:\n:ID: x\n:END:\n# generated\nText.\n")))
+    ;; nothing but keywords: at the end
+    (should (string-suffix-p "#+TITLE: T\n#+LATEX: \\bcatdisclaimer\n" (run "#+TITLE: T\n")))
+    ;; the language
+    (let ((de (run "#+TITLE: T\n#+LANGUAGE: de\nText.\n")))
+      (should (string-match-p "Nur zum privaten Studium innerhalb der Lektüreklasse" de))
+      (should-not (string-match-p "For private study" de)))
+    (let ((bcat-export-language "en"))
+      (should (string-match-p "For private study" (run "#+TITLE: T\n#+LANGUAGE: de\nText.\n"))))
+    (let ((bcat-export-language "de"))
+      (should (string-match-p "Nur zum privaten Studium" (run "#+TITLE: T\nText.\n"))))
+    ;; a language of the text, not of its words (#+LANGUAGE: sa): English
+    (should (string-match-p "For private study" (run "#+TITLE: T\n#+LANGUAGE: sa\nText.\n")))
+    ;; no notice: the copy as it is
+    (let ((bcat-export-disclaimer nil))
+      (should (equal "#+TITLE: T\nText.\n" (run "#+TITLE: T\nText.\n"))))))
+
+(ert-deftest bcat-export-pdf-carries-the-disclaimer ()
+  "Every PDF `bcat-export-pdf' sets — the view of a sentence file,
+condensed, Überblick, a commentary document, a document of the readings
+all go through it — carries the notice; the file itself stays as it is."
+  (let* ((dir (make-temp-file "bcat-notice-" t))
+         (file (expand-file-name "doc.org" dir))
+         (text "#+TITLE: Einführung\n#+LANGUAGE: de\n#+OPTIONS: toc:nil num:nil\n\nVorweg.\n\n* Eins\nText.\n"))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file (insert text)))
+          (let ((copy (bcat-export-test--copy-text #'bcat-export-pdf file
+                                                   (bcat-export-head-lines "K" "W" nil nil))))
+            (should (string-match-p "Nur zum privaten Studium innerhalb der Lektüreklasse" copy))
+            (should (string-match-p "Nur zum privaten Studium · nicht zur Weitergabe" copy))
+            (should (string-match-p "^#\\+LATEX: \\\\bcatdisclaimer\nVorweg\\.$" copy)))
+          (should (equal text (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
+(ert-deftest bcat-export-old-handout-carries-the-disclaimer ()
+  "The old handout and the discussion paper (`tibetan-handout-export-pdf',
+their own preamble, #+LANGUAGE: de) carry the notice too — „jedes
+Layout und jede Art“."
+  (require 'tibetan-handout)
+  (let* ((dir (make-temp-file "bcat-notice-" t))
+         (file (expand-file-name "handout.org" dir)))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file
+              (insert "# generated\n#+TITLE: W — 1\n#+LANGUAGE: de\n#+OPTIONS: toc:nil num:nil title:nil\n\n* Text\nText.\n")))
+          (let ((copy (bcat-export-test--copy-text #'tibetan-handout-export-pdf file)))
+            (should (string-match-p "Nur zum privaten Studium innerhalb der Lektüreklasse" copy))
+            (should (string-match-p "^#\\+LATEX: \\\\bcatdisclaimer\n\\* Text$" copy))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
+(ert-deftest bcat-export-disclaimer-language-of-a-sentence-file ()
+  "The PDFs of a sentence file (its view, condensed, Überblick) take the
+language of the notice from the target language of the source — the
+language of the class."
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--create src)
+    (let ((file (tibetan-sentence--filepath 9 folder src))
+          (bcat-export-upload nil)
+          (seen '()))
+      (cl-letf (((symbol-function 'bcat-export-pdf)
+                 (lambda (&rest _) (push bcat-export-language seen) "/nonexistent/bcat-test.pdf")))
+        (bcat-export-file file)
+        (should seen)
+        (should (equal '("en") (delete-dups seen)))
+        (with-temp-file src
+          (insert (replace-regexp-in-string "#\\+TIBETAN_TARGET_LANG: en\n" "#+TIBETAN_TARGET_LANG: de\n"
+                                            bcat-sentence-test--source t t)))
+        (setq seen '())
+        (bcat-export-file file)
+        (should (equal '("de") (delete-dups seen)))))))
+
+(ert-deftest bcat-export-disclaimer-smoke ()
+  "A real LuaLaTeX run (only where lualatex and pdftotext are installed):
+the long notice stands on page 1 — with the title, which stays on that
+page — and not again; the short one at the foot of every page."
+  (skip-unless (and (executable-find "lualatex") (executable-find "pdftotext")))
+  (let* ((dir (make-temp-file "bcat-notice-" t))
+         (file (expand-file-name "notice.org" dir))
+         (bcat-export-upload nil)
+         (warning-minimum-level :emergency)
+         (page (lambda (pdf n)
+                 (with-temp-buffer
+                   (call-process "pdftotext" nil t nil "-f" (number-to-string n) "-l" (number-to-string n) pdf "-")
+                   (replace-regexp-in-string "[ \t\n\f]+" " " (buffer-string))))))
+    (unwind-protect
+        (dolist (head (list "#+TITLE: Ein Titel\n#+OPTIONS: toc:nil num:nil author:nil date:nil\n"
+                            "#+TITLE: Ein Titel\n#+OPTIONS: toc:nil num:nil title:nil\n"
+                            "#+TITLE: Ein Titel\n#+OPTIONS: toc:t num:nil author:nil date:nil\n"))
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file
+              (insert head "\n* Reading\nErste Seite.\n\n#+LATEX: \\clearpage\n* Analysis\nZweite Seite.\n\n"
+                      "#+LATEX: \\clearpage\n* Notes\nDritte Seite.\n")))
+          (let ((pdf (bcat-export-pdf file (bcat-export-head-lines "K" "W" 1 nil))))
+            (should (and pdf (file-exists-p pdf)))
+            (let ((p1 (funcall page pdf 1)) (p2 (funcall page pdf 2)) (p3 (funcall page pdf 3)))
+              (should (string-match-p "For private study within the reading class only" p1))
+              (should (string-match-p "Erste Seite" p1))
+              (unless (string-match-p "title:nil" head)
+                (should (string-match-p "Ein Titel" p1)))
+              (dolist (p (list p1 p2 p3))
+                (should (string-match-p "Private study only · not for redistribution" p)))
+              (dolist (p (list p2 p3))
+                (should-not (string-match-p "For private study within the reading class" p)))
+              (should (string-match-p "Zweite Seite" p2))
+              (should (string-match-p "Dritte Seite" p3)))
+            (delete-file pdf)))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
+;; ----------------------------------------------------------------------------
 ;; Uchen as running text (3.12.)
 ;; ----------------------------------------------------------------------------
 

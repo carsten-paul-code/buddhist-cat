@@ -108,6 +108,93 @@ handout in two parts passes its own, `bcat-handout-label')."
                                       (and verse (bcat-export--latex-escape verse))))
                       " · "))))
 
+;; ----------------------------------------------------------------------------
+;; The notice in every PDF
+;; ----------------------------------------------------------------------------
+
+(defcustom bcat-export-disclaimer
+  '(("en"
+     "For private study within the reading class only. Contains copyrighted translations and excerpts; do not copy, upload or redistribute."
+     "Private study only · not for redistribution")
+    ("de"
+     "Nur zum privaten Studium innerhalb der Lektüreklasse. Enthält urheberrechtlich geschützte Übersetzungen und Auszüge; nicht vervielfältigen, hochladen oder weitergeben."
+     "Nur zum privaten Studium · nicht zur Weitergabe"))
+  "The notice every PDF the tool sets carries (Carsten 3.12.2026: he
+shares the handouts with his reading class — „deshalb soll der Hinweis
+immer dabeistehen“; every layout and kind: handout, condensed, Überblick,
+the commentary PDFs, the documents of the readings, the old handout and
+the discussion paper): per language (LANG LONG SHORT) — LONG in a frame
+at the top of page 1, SHORT at the foot of every page
+\(`bcat-export-disclaimer-lines').  nil: no notice."
+  :type '(repeat (list (string :tag "Sprache") (string :tag "Seite 1") (string :tag "Fuß jeder Seite")))
+  :group 'buddhist-cat)
+
+(defvar bcat-export-language nil
+  "The language of the fixed words of the PDF being set (\"en\", \"de\"),
+bound by who sets it and knows it (`bcat-export--file': the handout's
+own, else the target language of the source — the language of the
+class).  nil: the document's #+LANGUAGE decides
+\(`bcat-export--disclaimer').")
+
+(defun bcat-export-disclaimer-lines (lang)
+  "The #+LATEX_HEADER lines of the notice (`bcat-export-disclaimer') in
+LANG — English when LANG has none; \"\" without a notice.
+\\bcatdisclaimer sets the long form in a frame, once: right after the
+title (\\maketitle — before it the title would go to page 2, after a
+table of contents the frame could), else where the body calls it
+\(`bcat-export--disclaimer').  The short form is stamped one line below
+the foot of every page (shipout/background) — whatever page style the
+document has, beside the bar of links, on the title page too."
+  (let ((entry (or (assoc lang bcat-export-disclaimer)
+                   (assoc "en" bcat-export-disclaimer)
+                   (car bcat-export-disclaimer))))
+    (if (not entry)
+        ""
+      (concat
+       "#+LATEX_HEADER: \\newif\\ifbcatdisclaimed"
+       "\\newcommand{\\bcatdisclaimer}{\\ifbcatdisclaimed\\else\\global\\bcatdisclaimedtrue"
+       "\\par\\noindent\\fbox{\\parbox{\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule\\relax}{\\small "
+       (bcat-export--latex-escape (nth 1 entry))
+       "}}\\par\\medskip\\fi}\n"
+       "#+LATEX_HEADER: \\AddToHook{cmd/maketitle/after}{\\bcatdisclaimer}\n"
+       "#+LATEX_HEADER: \\AddToHook{shipout/background}{\\put(0pt,-\\paperheight){\\raisebox{"
+       "\\dimexpr\\paperheight-1in-\\voffset-\\topmargin-\\headheight-\\headsep-\\textheight-\\footskip-9pt\\relax"
+       "}{\\makebox[\\paperwidth][c]{\\normalfont\\normalcolor\\scriptsize "
+       (bcat-export--latex-escape (nth 2 entry))
+       "}}}}\n"))))
+
+(defun bcat-export--disclaimer (&rest _)
+  "In the current (export) buffer — never the file: the notice of the PDF
+\(`bcat-export-disclaimer-lines'), and the call of its frame before the
+first line of the body — after the keywords, comments, a drawer of the
+file and the blank lines at the top, above the first paragraph or
+heading.  The language: `bcat-export-language', else the document's own
+#+LANGUAGE, when the notice has it.  Every export of the tool runs it
+\(`bcat-export-pdf', `tibetan-handout-export-pdf').  For
+`org-export-before-processing-functions'."
+  (when bcat-export-disclaimer
+    (save-excursion
+      (let* ((case-fold-search t)
+             (own (progn (goto-char (point-min))
+                         (and (re-search-forward "^#\\+LANGUAGE:[ \t]*\\(\\S-+\\)" nil t)
+                              (match-string-no-properties 1))))
+             (lang (cl-find-if (lambda (l) (and l (assoc l bcat-export-disclaimer)))
+                               (list bcat-export-language own))))
+        (goto-char (point-min))
+        (while (and (not (eobp))
+                    (cond ((looking-at "[ \t]*$") t)
+                          ((looking-at "#\\+begin_comment")
+                           (re-search-forward "^#\\+end_comment" nil 'move) t)
+                          ((looking-at "[ \t]*:PROPERTIES:[ \t]*$")
+                           (re-search-forward "^[ \t]*:END:[ \t]*$" nil 'move) t)
+                          ((looking-at "#\\+[a-z_]+:") t)
+                          ((looking-at "#\\(?: \\|$\\)") t)))
+          (forward-line 1))
+        (unless (bolp) (insert "\n"))
+        (insert "#+LATEX: \\bcatdisclaimer\n")
+        (goto-char (point-min))
+        (insert (bcat-export-disclaimer-lines lang))))))
+
 (defun bcat-export--title (file)
   "FILE's #+TITLE up to „ — “, or nil."
   (let ((title (and file (bcat-sentence--header-value file "TITLE"))))
@@ -1516,7 +1603,8 @@ LuaLaTeX could not set land in `bcat-export--missing'."
                             (org-export-filter-code-functions
                              (append italic org-export-filter-code-functions))
                             (org-export-before-processing-functions
-                             (append (list insert-head #'bcat-export--drop-machine-sections
+                             (append (list insert-head #'bcat-export--disclaimer
+                                           #'bcat-export--drop-machine-sections
                                            #'bcat-export--plain-zettel-links
                                            #'bcat-export--rechunk-gloss-tables
                                            #'bcat-export--rechunk-header-tables
@@ -1789,6 +1877,9 @@ way (`bcat-export--earlier-overviews').  Once per run
 reports it.  Returns the PDF, or nil when nothing was set."
   (when (and (file-exists-p lead) (bcat-export--claim-condensed lead))
     (let* ((info (bcat-export-info lead))
+           (bcat-export-language (or bcat-export-language
+                                     (bcat-sentence-target-language (plist-get info :source))
+                                     "en"))
            (head (bcat-export-head-lines (plist-get info :folder) (plist-get info :work)
                                          (plist-get info :sent-num) (plist-get info :verse)))
            (target (or (plist-get info :handout) (concat (file-name-sans-extension lead) ".pdf")))
@@ -1974,6 +2065,12 @@ place of the view or the dossier, under the name and label of its lead."
                                 nil))))
          (file (or (plist-get handout :lead) (plist-get dossier :lead) file))
          (info (bcat-export-info file))
+         ;; 3.12.: the notice of the PDFs (`bcat-export-disclaimer') in
+         ;; the language of the handout's labels, else of the class
+         (bcat-export-language (or bcat-export-language
+                                   (plist-get handout :lang)
+                                   (bcat-sentence-target-language (plist-get info :source))
+                                   "en"))
          (head (or (plist-get handout :head)
                    (bcat-export-head-lines (plist-get info :folder) (plist-get info :work)
                                            (plist-get info :sent-num)

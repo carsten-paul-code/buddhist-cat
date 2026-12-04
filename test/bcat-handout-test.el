@@ -1324,5 +1324,26 @@ more (Carsten 3.12.) — asked for it, the handout of its verse is set."
             (should (cl-some (lambda (e) (string-match-p "^\\* Philological analysis$" (cdr e))) exported))
             (should-not (file-exists-p (expand-file-name "Sanskrit/handouts/msa-IX.16-17-Sthiramati.pdf" dir)))))))))
 
+(ert-deftest bcat-handout-disclaimer-in-its-language ()
+  "Carsten 3.12.2026: the notice of the PDFs („For private study …“) —
+the handout in two parts is set with it in the language of its own
+labels (`bcat-handout-language', else the target language of the
+source), as every PDF that goes with it."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (dolist (lang '("de" "en"))
+      (let ((bcat-handout-layout 'two-parts)
+            (bcat-handout-language lang)
+            (seen '()))
+        (bcat-commentary-test--with-export-stubs
+          (let ((bcat-export-upload nil))
+            (cl-letf* ((stub (symbol-function 'bcat-export-pdf))
+                       ((symbol-function 'bcat-export-pdf)
+                        (lambda (f &optional head) (push bcat-export-language seen) (funcall stub f head))))
+              (bcat-export-file (tibetan-sentence--filepath 36 folder src))
+              (should seen)
+              (should (equal (list lang) (delete-dups seen))))))))))
+
 (provide 'bcat-handout-test)
 ;;; bcat-handout-test.el ends here
