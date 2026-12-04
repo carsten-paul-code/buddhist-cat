@@ -988,6 +988,22 @@ segment parts) and grammar; the whole translation."
                                              " ")))
             base)))
 
+(defun bcat-commentary--keep (doc)
+  "What a new analysis of the commentary document DOC carries over
+\(`bcat-sentence--keep') — without the Sections of the old order
+\(* Verse, * Sentence 791): they are the analysis it replaces, not
+someone's own.  23.11., MSA IX.63 (seen 3.12.): fetched from the old
+order, the document in three parts still had them after * Footnotes —
+since 22.11. the template writes no Section per sentence, so
+`bcat-sentence--render' no longer knew them as its own."
+  (mapcar (lambda (field)
+            (if (eq (car field) 'own-sections)
+                (cons 'own-sections
+                      (cl-remove-if (lambda (s) (string-match-p "\\`\\(?:Verse\\|Sentence [0-9]+\\)\\'" (car s)))
+                                    (cdr field)))
+              field))
+          (bcat-sentence--keep doc)))
+
 (defun bcat-commentary--write (run)
   "Write the commentary document of RUN from the answers landed so far.
 What is written is a new analysis (`bcat-sentence--fresh'): a document
@@ -1001,7 +1017,7 @@ corrected by hand is kept in analysis/.reviewed/ before
     (bcat-sentence--save-visit doc)
     (let ((base (bcat-commentary-rump-context
                  section source
-                 (cons (cons 'last-analyzed (format-time-string "%Y-%m-%d")) (bcat-sentence--keep doc))
+                 (cons (cons 'last-analyzed (format-time-string "%Y-%m-%d")) (bcat-commentary--keep doc))
                  (bcat-commentary--lemmata section source parsed)))
           (bcat-sentence--fresh (or (bcat-sentence--keep-reviewed doc) t)))
       (bcat-sentence--write doc (bcat-sentence--render "commentary"

@@ -1377,6 +1377,36 @@ the next C-c u G asks for the commentary again."
         (should (member doc done))
         (should-not (bcat-commentary-incomplete-p "Section IX.16" csrc))))))
 
+;; ----------------------------------------------------------------------------
+;; A document of the old order is replaced, not doubled (23.11., MSA IX.63)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-commentary-fetch-replaces-the-old-order ()
+  "23.11. (MSA IX.63, seen 3.12.): the document was fetched from the old
+order (* Verse, a Section per sentence) — and the new one, in three
+parts, still carried the old * Verse and * Sentence 791 … after
+* Footnotes: since 22.11. the template writes no such Sections, so the
+rebuild took them for someone's own and kept them.  They are the
+analysis the fetch replaces: gone; the user's sections stand, once.
+\(The old document here has two of the six sentences of the source: it
+is asked for, `bcat-commentary-fetch-a-stale-document-on-a-yes'.)"
+  (bcat-commentary-test--with-msa
+    (make-directory cfolder t)
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder)))
+      (with-temp-file doc (insert bcat-commentary-test--old-document))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (_prompt) t)))
+        (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+          (bcat-sentence-test--fetch-n src 36)
+          (should (member "bcat-commentary-1" kinds))))
+      (let ((text (bcat-sentence-test--text-of doc)))
+        (should (string-match-p "^\\* Philology$" text))
+        (should-not (string-match-p "^\\* Verse$" text))
+        (should-not (string-match-p "^\\* Sentence [0-9]" text))
+        (should-not (string-match-p "^\\* Commentary$" text))
+        (should (string-match-p "^\\* Working Translation\nMeine Fassung\\.$" text))
+        (should (string-match-p "^\\* My Notes\nNotiz\\.$" text))
+        (should (= 1 (with-temp-buffer (insert text) (how-many "^⟦627⟧ " (point-min) (point-max)))))))))
+
 (ert-deftest bcat-commentary-export-info ()
   "The commentary's PDF goes beside the verse's: on the reMarkable in the
 folder of the work the verses belong to, named after the document; on
