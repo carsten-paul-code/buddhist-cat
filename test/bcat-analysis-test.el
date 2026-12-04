@@ -1791,6 +1791,60 @@ collision takes the next letters (Sanderson 2022/2025 → S, Sa)."
   (should (equal '(("Rahula/Boin-Webb 2001" . "R") ("Lindtner 1981" . "L"))
                  (bcat-analysis-sigla '("Rahula/Boin-Webb 2001" "Lindtner 1981")))))
 
+(ert-deftest bcat-analysis-sigla-of-the-document ()
+  "3.12. (MSA IX.64, „Translations compared“: „L, Lé :: L: … / Lé: …“ —
+L is the siglum of the Sanskrit edition, Lévi 1907; the course's sigla
+have Lé for Lévi 1911).  A document can have sigla of its own: DECLARED
+gives a reference its siglum, RESERVED are sigla that are taken (its
+editions).  A name without a declared siglum never gets one of them —
+neither a reserved one nor another reference's."
+  (let ((names '("Thurman 2004" "Lévi 1911" "Lévi 1911 (engl.)" "DharmaMitra")))
+    ;; without a document's sigla: as before
+    (should (equal '(("Thurman 2004" . "T") ("Lévi 1911" . "L") ("Lévi 1911 (engl.)" . "Lé") ("DharmaMitra" . "DM"))
+                   (bcat-analysis-sigla names)))
+    (should (equal '(("Thurman 2004" . "T") ("Lévi 1911" . "Lé") ("Lévi 1911 (engl.)" . "Lé-e") ("DharmaMitra" . "DM"))
+                   (bcat-analysis-sigla names
+                                        '(("Lévi 1911" . "Lé") ("Lévi 1911 (engl.)" . "Lé-e"))
+                                        '("L" "N" "D4026" "Lé" "Lé-e"))))
+    ;; reserved alone: the next letters
+    (should (equal '(("Thurman 2004" . "T") ("Lévi 1911" . "Lév") ("Lévi 1911 (engl.)" . "Lévi") ("DharmaMitra" . "DM"))
+                   (bcat-analysis-sigla names nil '("L" "Lé")))))
+  ;; the declared siglum of a later reference is not given away before
+  (should (equal '(("Lang 1986" . "La") ("Lévi 1911" . "L"))
+                 (bcat-analysis-sigla '("Lang 1986" "Lévi 1911") '(("Lévi 1911" . "L")))))
+  ;; C stays the own translation
+  (should (equal '(("Cox 2010" . "Co"))
+                 (bcat-analysis-sigla '("Cox 2010") nil '("L")))))
+
+(ert-deftest bcat-analysis-replace-sigla ()
+  "The sigla of a text exchanged for others, PAIRS ((OLD . NEW) …), in
+ONE pass — L → Lé and Lé → Lé-e at once —: whole sigla only (Lévi,
+D4034, L-shaped are words), never inside a quotation (the readings)."
+  (let ((pairs '(("L" . "Lé") ("Lé" . "Lé-e") ("T" . "Th") ("D" . "Dh") ("DM" . "DM"))))
+    (should (equal "- Lé, Lé-e :: Lé: „a de grandes magies“ / Lé-e: „has great magics“"
+                   (bcat-analysis-replace-sigla
+                    "- L, Lé :: L: „a de grandes magies“ / Lé: „has great magics“" pairs)))
+    (should (equal "*Th — doubtful:* Th follows Lévi (D4034, DM); an L-shaped line. So Dh."
+                   (bcat-analysis-replace-sigla
+                    "*T — doubtful:* T follows Lévi (D4034, DM); an L-shaped line. So D." pairs)))
+    ;; inside a quotation nothing is a siglum
+    (should (equal "- Th :: „T is for L“; Lé: \"D\"; Dh: ‚L‘"
+                   (bcat-analysis-replace-sigla "- T :: „T is for L“; L: \"D\"; D: ‚L‘" pairs)))
+    ;; jump targets and marks are no sigla
+    (should (equal "***** <<point-1>>1. /mahāmāyo/ (⟦306⟧) · [[tib-495][Tib. 495]] @@latex:\\bcatfolio{D137b1}@@"
+                   (bcat-analysis-replace-sigla
+                    "***** <<point-1>>1. /mahāmāyo/ (⟦306⟧) · [[tib-495][Tib. 495]] @@latex:\\bcatfolio{D137b1}@@" pairs))))
+  ;; a siglum that is an English word: only where a siglum stands — in a
+  ;; list of sigla, before the colon of its reading, in a verdict
+  (let ((pairs '(("A" . "As") ("I" . "Iv"))))
+    (should (equal "- As, Iv :: As: „x“ / Iv: „y“\n\n*As — doubtful:* A literal rendering; I take it so."
+                   (bcat-analysis-replace-sigla
+                    "- A, I :: A: „x“ / I: „y“\n\n*A — doubtful:* A literal rendering; I take it so." pairs))))
+  ;; nothing to exchange: the text itself
+  (should (equal "- L :: „a“" (bcat-analysis-replace-sigla "- L :: „a“" '(("L" . "L")))))
+  (should (equal "- L :: „a“" (bcat-analysis-replace-sigla "- L :: „a“" nil)))
+  (should-not (bcat-analysis-replace-sigla nil '(("L" . "Lé")))))
+
 (ert-deftest bcat-analysis-label-rule-generic ()
   "The last cell of a word — Tibetan function, Sanskrit form — has the
 same limit in both prompts, the remarks elsewhere (5.11., generic: TĀ

@@ -2480,5 +2480,44 @@ The writer switches the colours on when the new text has a template."
         (kill-buffer buf))
       (delete-directory dir t))))
 
+;; ----------------------------------------------------------------------------
+;; The sigla of a document (3.12.)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-sentence-sigla-of-the-source ()
+  "3.12. (MSA IX.64: the comparison called Lévi 1911 „L“, the siglum of
+the edition Lévi 1907).  A document has its sigla in the file its source
+names with #+TIBETAN_SIGLA: — there „#+CAT_SIGLUM: SIGLUM = NAME“ gives
+a reference of the comparison its siglum, and every term of its list
+\(„- L :: Lévi 1907“) is a siglum that is taken.  The whole file is
+read, not only its head.  nil without such a file."
+  (let* ((dir (file-name-as-directory (make-temp-file "bcat-sigla-" t)))
+         (src (expand-file-name "Sanskrit-9/msa-cat.org" dir))
+         (coding-system-for-write 'utf-8-unix))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "Sanskrit-9" dir) t)
+          (make-directory (expand-file-name "Resources" dir) t)
+          (with-temp-file src (insert "#+TITLE: MSA\n#+TIBETAN_SIGLA: ../Resources/siglen.org\n\n* Text\n"))
+          ;; named, but not there
+          (should-not (bcat-sentence-sigla src))
+          (with-temp-file (expand-file-name "Resources/siglen.org" dir)
+            (insert "#+TITLE: Siglen\n"
+                    "# Siglen im Vergleich: #+CAT_SIGLUM: <Siglum> = <Name der Referenz>\n"
+                    "#+CAT_SIGLUM: Lé = Lévi 1911\n"
+                    "#+CAT_SIGLUM:  Lé-e =  Lévi 1911 (engl.) \n"
+                    "#+CAT_SIGLUM: ohne Gleichheitszeichen\n\n"
+                    "*Editions*\n- L :: Lévi, Sylvain (1907).\n- D4026 :: sDe-dge.\n\n"
+                    "*Translations*\n- Lé :: Lévi (1911).\n- ein Punkt ohne Siglum\n"
+                    (make-string 5000 ?x) "\n- DM :: DharmaMitra\n"))
+          (should (equal '(:declared (("Lévi 1911" . "Lé") ("Lévi 1911 (engl.)" . "Lé-e"))
+                           :reserved ("L" "D4026" "Lé" "DM"))
+                         (bcat-sentence-sigla src)))
+          (should-not (bcat-sentence-sigla nil))
+          ;; a source that names no sigla file
+          (with-temp-file src (insert "#+TITLE: MSA\n\n* Text\n"))
+          (should-not (bcat-sentence-sigla src)))
+      (delete-directory dir t))))
+
 (provide 'bcat-sentence-test)
 ;;; bcat-sentence-test.el ends here

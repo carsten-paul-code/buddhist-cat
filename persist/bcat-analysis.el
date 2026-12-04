@@ -166,25 +166,85 @@ and the Tibetan request of a bilingual pair."
                          refs "\n")
             "none")))
 
-(defun bcat-analysis-sigla (names)
+(defun bcat-analysis-sigla (names &optional declared reserved)
   "The sigla of the comparison for the reference NAMES: ((NAME . SIGLUM)
 …) — the initial of the first word, its capitals when it has several
 \(DharmaMitra: DM); C is the own translation; on a collision the next
 letters (Sanderson 2025 after Sanderson 2022: Sa).  Muster 2.11.: D =
-Dyczkowski 2023, W = Wallis 2015, S = Sanderson 2022, DM, C."
-  (let ((case-fold-search nil) (taken (list "C")) (out '()))
+Dyczkowski 2023, W = Wallis 2015, S = Sanderson 2022, DM, C.
+With the sigla a document has of its own (`bcat-sentence-sigla', 3.12.:
+MSA IX.64 called Lévi 1911 „L“, the siglum of the edition Lévi 1907):
+DECLARED ((NAME . SIGLUM) …) — a name among them has its siglum —,
+RESERVED (SIGLUM …) — taken, like every declared one: no other name
+gets it."
+  (let ((case-fold-search nil)
+        (taken (append (list "C") reserved (mapcar #'cdr declared)))
+        (out '()))
     (dolist (name names (nreverse out))
-      (let* ((word (or (car (split-string name "[ /,]+" t)) "X"))
-             (caps (replace-regexp-in-string "[^[:upper:]]" "" word))
-             (sig (if (> (length caps) 1) caps (upcase (substring word 0 1))))
-             (i 2))
-        (while (member sig taken)
-          (setq sig (if (<= i (length word))
-                        (concat (upcase (substring word 0 1)) (substring word 1 i))
-                      (format "%s%d" sig i))
-                i (1+ i)))
-        (push sig taken)
-        (push (cons name sig) out)))))
+      (let ((own (cdr (assoc name declared))))
+        (if own
+            (push (cons name own) out)
+          (let* ((word (or (car (split-string name "[ /,]+" t)) "X"))
+                 (caps (replace-regexp-in-string "[^[:upper:]]" "" word))
+                 (sig (if (> (length caps) 1) caps (upcase (substring word 0 1))))
+                 (i 2))
+            (while (member sig taken)
+              (setq sig (if (<= i (length word))
+                            (concat (upcase (substring word 0 1)) (substring word 1 i))
+                          (format "%s%d" sig i))
+                    i (1+ i)))
+            (push sig taken)
+            (push (cons name sig) out)))))))
+
+(defconst bcat-analysis--quotation
+  "„[^“”\"\n]*[“”\"]\\|\"[^\"\n]*\"\\|‚[^‘'\n]*[‘']"
+  "A wording in quotes in a line of the comparison — a reading, a doubt's
+„who“: what stands in it is no siglum.")
+
+(defconst bcat-analysis--word-sigla '("A" "I")
+  "Sigla that are English words too (Asvabhāva: A): in running text
+only where a siglum stands (`bcat-analysis-replace-sigla').")
+
+(defun bcat-analysis--exchange-sigla (stretch pairs)
+  "STRETCH, text without quotations, with every whole word that is a
+siglum of PAIRS ((OLD . NEW) …) exchanged — a word with its hyphens
+\(„L-shaped“, „Lé-e“) is one word; a siglum of
+`bcat-analysis--word-sigla' only before a comma, a colon, „ ::“ or
+„ —“."
+  (let ((case-fold-search nil) (start 0) (out '()))
+    (while (string-match "[[:alnum:]]+\\(?:-[[:alnum:]]+\\)*" stretch start)
+      (let* ((beg (match-beginning 0)) (end (match-end 0))
+             (word (substring stretch beg end))
+             (new (cdr (assoc word pairs))))
+        (push (substring stretch start beg) out)
+        (push (if (and new
+                       (or (not (member word bcat-analysis--word-sigla))
+                           (eq end (string-match "[,:]\\| ::\\| —" stretch end))))
+                  new
+                word)
+              out)
+        (setq start end)))
+    (push (substring stretch start) out)
+    (apply #'concat (nreverse out))))
+
+(defun bcat-analysis-replace-sigla (text pairs)
+  "TEXT of a comparison with its sigla exchanged, PAIRS ((OLD . NEW) …)
+— all in ONE pass: L → Lé and Lé → Lé-e at once (3.12., the sigla of a
+document for print, `bcat-sentence-sigla').  Whole sigla only — „Lévi“,
+„D4034“, „L-shaped“ are words —, never in a wording in quotes
+\(`bcat-analysis--quotation': the readings).  TEXT itself when PAIRS
+exchanges nothing; nil for nil."
+  (let ((pairs (cl-remove-if (lambda (p) (equal (car p) (cdr p))) pairs)))
+    (if (or (null text) (null pairs))
+        text
+      (let ((start 0) (out '()))
+        (while (string-match bcat-analysis--quotation text start)
+          (let ((beg (match-beginning 0)) (end (match-end 0)))
+            (push (bcat-analysis--exchange-sigla (substring text start beg) pairs) out)
+            (push (substring text beg end) out)
+            (setq start end)))
+        (push (bcat-analysis--exchange-sigla (substring text start) pairs) out)
+        (apply #'concat (nreverse out))))))
 
 (defun bcat-analysis--lecture-text (body)
   "The lecture BODY for a prompt: a time-mark link (YouTube) as its time
@@ -1692,8 +1752,7 @@ those of REFS."
   "The sigla WHO names — a doubt's `who', „D „the hidden light“, DM
 „concealed““: the wordings in quotes do not count — among KNOWN; when
 KNOWN has only C (no references at hand) every short word in capitals."
-  (let ((bare (replace-regexp-in-string
-               "„[^“”\"\n]*[“”\"]\\|\"[^\"\n]*\"\\|‚[^‘'\n]*[‘']" " " (or who "")))
+  (let ((bare (replace-regexp-in-string bcat-analysis--quotation " " (or who "")))
         (case-fold-search nil))
     (cl-remove-if-not (lambda (tk)
                         (if (cdr known)

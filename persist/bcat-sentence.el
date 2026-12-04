@@ -75,6 +75,31 @@ the old pipeline."
           (push (match-string 1) out))
         (nreverse out)))))
 
+(defun bcat-sentence-sigla (source)
+  "The sigla the document of SOURCE has of its own, or nil: (:declared
+\((NAME . SIGLUM) …) :reserved (SIGLUM …)), from the file SOURCE names
+with #+TIBETAN_SIGLA: — the sigla its handouts print (3.12., MSA IX.64:
+the comparison called Lévi 1911 „L“, there the edition Lévi 1907).  A
+line „#+CAT_SIGLUM: SIGLUM = NAME“ gives the reference NAME of the
+comparison its siglum; every term of its list („- L :: Lévi 1907“) is a
+siglum that is taken.  The whole file is read.  nil when SOURCE names
+no such file, or it is not there."
+  (let* ((rel (and source (bcat-sentence--header-value source "TIBETAN_SIGLA")))
+         (file (and rel (expand-file-name rel (file-name-directory source)))))
+    (when (and file (file-readable-p file))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (let ((case-fold-search nil) (declared '()) (reserved '()))
+          (goto-char (point-min))
+          (while (re-search-forward
+                  "^#\\+CAT_SIGLUM:[ \t]*\\([^=\n]*?\\)[ \t]*=[ \t]*\\(.*?\\)[ \t]*$" nil t)
+            (unless (or (string-empty-p (match-string 1)) (string-empty-p (match-string 2)))
+              (push (cons (match-string 2) (match-string 1)) declared)))
+          (goto-char (point-min))
+          (while (re-search-forward "^[ \t]*[-+][ \t]+\\(.+?\\)[ \t]+::\\(?:[ \t]\\|$\\)" nil t)
+            (push (match-string 1) reserved))
+          (list :declared (nreverse declared) :reserved (nreverse reserved)))))))
+
 (defun bcat-sentence-template-name (source-file)
   "The template new sentence files of SOURCE-FILE are built from, or nil
 for the old layout.  A source switches it on explicitly with
