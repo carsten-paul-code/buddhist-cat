@@ -1601,6 +1601,45 @@ with it."
         (should (equal '("Translation" "Lindtner 1981" "Ruegg 1981" "DharmaMitra")
                        (mapcar #'car (bcat-sentence--compared file))))))))
 
+(ert-deftest bcat-sentence-renamed-reference-is-not-hand-added ()
+  "3.12. (MSA IX: „Dharmachakra 2014 (Vers)“ → „… (verse)“): a block of
+the reference file renamed, its text unchanged — the copy the sentence
+file still has under the old name is no reference added by hand (it was
+sent a second time, under the old name); the marks of a fetch and the
+paragraph mark „Verse:“ do not hide it.  Another text under a name the
+reference file does not have still is one."
+  (let ((current '(("Thurman 2004" . "Verse: [T] Through art.\n\nBhāṣya: [T] The emanation body.")
+                   ("Dharmachakra 2014 (verse)" . "As it always displays creativity,\nGreat enlightenment. [x.64]")
+                   ("Padmakara 2018 (verse)" . "Verse: [P X.64]\nBy constantly displaying.\n\nBhāṣya: none")))
+        (stored '(("Translation" . "Own.")
+                  ("Thurman 2004" . "[T (Textebene)] Through art. The emanation body.")
+                  ("Dharmachakra 2014 (Vers)" . "As it always displays *creativity*,\nGreat  enlightenment. [x.64]")
+                  ("Padmakara 2018 (Vers)" . "[P X.64]\nBy constantly displaying.")
+                  ("Nagao 1958" . "Wie der Mond.")
+                  ("DharmaMitra" . "Through continually revealing."))))
+    (should (equal '(("Dharmachakra 2014 (Vers)" . "Dharmachakra 2014 (verse)")
+                     ("Padmakara 2018 (Vers)" . "Padmakara 2018 (verse)"))
+                   (bcat-sentence--renamed-references current stored)))
+    (should (equal '(("Nagao 1958" . "Wie der Mond."))
+                   (bcat-sentence--extra-references current stored)))
+    ;; nothing renamed: as before
+    (should-not (bcat-sentence--renamed-references current '(("Thurman 2004" . "x") ("Nagao 1958" . "y"))))
+    (should (equal '(("Nagao 1958" . "y"))
+                   (bcat-sentence--extra-references current '(("Thurman 2004" . "x") ("Nagao 1958" . "y")))))))
+
+(ert-deftest bcat-sentence-renamed-reference-sent-once ()
+  "The references C-c u G sends for a file fetched before a block of the
+reference file was renamed: the block once, under its new name."
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--with-stubs bcat-sentence-test--answer
+      (bcat-sentence-test--fetch src))
+    (let ((file (tibetan-sentence--filepath 9 folder src)))
+      (should (equal '("Lindtner 1981") (mapcar #'car (bcat-sentence--references-for file 9 src))))
+      (with-temp-file (expand-file-name "refs.org" dir)
+        (insert (replace-regexp-in-string "Lindtner 1981$" "Lindtner 1981 (verse)" bcat-sentence-test--refs t t)))
+      (should (equal '("Lindtner 1981 (verse)")
+                     (mapcar #'car (bcat-sentence--references-for file 9 src)))))))
+
 (ert-deftest bcat-sentence-compared-stops-at-the-units ()
   "The references under Translations compared are the *NAME:* paragraphs
 above the units of the comparison (*** Overview …, 2.11.).  5.11., TĀ

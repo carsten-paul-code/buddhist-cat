@@ -890,14 +890,53 @@ slots (DharmaMitra, Discussion)."
                             (cons name body)))))
                     (split-string (concat "\n" pt) "\n\\*\\* " t))))))
 
-(defun bcat-sentence--extra-references (names refs)
-  "Those of REFS ((NAME . TEXT) …) whose NAME is not in NAMES and is not
-a machine name (Translation, DharmaMitra) — marks stripped."
-  (delq nil (mapcar (lambda (r)
-                      (unless (or (member (car r) names)
-                                  (member (car r) '("Translation" "DharmaMitra")))
-                        (cons (car r) (bcat-analysis-strip-marks (cdr r)))))
-                    refs)))
+(defconst bcat-sentence--reference-mark
+  "\\`\\(Verse\\|Bh\\(?:ā\\|a\u0304\\|a\\)\\(?:ṣ\\|s\u0323\\|s\\)ya\\):[ \t\n]*"
+  "The mark at the start of a paragraph of a reference block that says
+which part it opens (3.12., MSA IX: Thurman and Lévi translate verse and
+bhāṣya): „Verse:“ or „Bhāṣya:“ (also „Bhasya:“).  Group 1 the word.")
+
+(defun bcat-sentence--reference-key (text)
+  "What tells whether two reference texts are the same, of TEXT: its
+first paragraph without the marks of a fetch, without a paragraph mark
+\(`bcat-sentence--reference-mark') and with every run of whitespace as
+one space."
+  (let* ((case-fold-search nil)
+         (first (or (car (split-string (string-trim (bcat-analysis-strip-marks (or text "")))
+                                       "\n[ \t]*\n" t))
+                    "")))
+    (string-join (split-string (replace-regexp-in-string bcat-sentence--reference-mark "" first t t))
+                 " ")))
+
+(defun bcat-sentence--renamed-references (current stored)
+  "((OLD . NEW) …): the references of STORED ((NAME . TEXT) …, as a
+sentence file has them) whose name CURRENT ((NAME . BODY) …, the
+reference files now) does not have, but whose text it has under the
+name NEW — a block renamed after the fetch (3.12., MSA IX:
+„Dharmachakra 2014 (Vers)“ → „… (verse)“), its text unchanged."
+  (let ((names (mapcar #'car current))
+        (keys (mapcar (lambda (c) (cons (bcat-sentence--reference-key (cdr c)) (car c))) current)))
+    (delq nil (mapcar (lambda (r)
+                        (unless (member (car r) names)
+                          (let* ((key (bcat-sentence--reference-key (cdr r)))
+                                 (new (and (not (string-empty-p key)) (cdr (assoc key keys)))))
+                            (and new (cons (car r) new)))))
+                      stored))))
+
+(defun bcat-sentence--extra-references (current refs)
+  "Those of REFS ((NAME . TEXT) …, as a sentence file has them) added by
+hand: whose NAME the reference files do not have — CURRENT ((NAME .
+BODY) …) —, that is no block of theirs under its name of before
+\(`bcat-sentence--renamed-references': it was sent a second time, 3.12.)
+and no machine name (Translation, DharmaMitra) — marks stripped."
+  (let ((names (mapcar #'car current))
+        (renamed (mapcar #'car (bcat-sentence--renamed-references current refs))))
+    (delq nil (mapcar (lambda (r)
+                        (unless (or (member (car r) names)
+                                    (member (car r) renamed)
+                                    (member (car r) '("Translation" "DharmaMitra")))
+                          (cons (car r) (bcat-analysis-strip-marks (cdr r)))))
+                      refs))))
 
 ;; ----------------------------------------------------------------------------
 ;; Reviewed files (20.11.2026)
@@ -1413,8 +1452,7 @@ reference files' plus every one added by hand under Translations
 compared of FILE."
   (let ((refs (bcat-sentence--references sent-num source-file)))
     (append refs
-            (bcat-sentence--extra-references (mapcar #'car refs)
-                                             (bcat-sentence--compared file)))))
+            (bcat-sentence--extra-references refs (bcat-sentence--compared file)))))
 
 (defun bcat-sentence--prepare (file sentence source-file)
   "Make FILE a file of its source's template before a fetch: create a
@@ -1431,11 +1469,11 @@ sections and references added by hand carried over.  Returns
       'created)
      ((not (equal (bcat-sentence-file-p file) (bcat-sentence-template-name source-file)))
       (bcat-sentence--save-visit file)
-      (let ((names (mapcar #'car (bcat-sentence--references sent-num source-file))))
+      (let ((current (bcat-sentence--references sent-num source-file)))
         (bcat-sentence-create-file
          sent-num segs source-file file
-         (bcat-sentence--extra-references names (append (bcat-sentence--old-references file)
-                                                        (bcat-sentence--compared file)))
+         (bcat-sentence--extra-references current (append (bcat-sentence--old-references file)
+                                                          (bcat-sentence--compared file)))
          (bcat-sentence--keep file)))
       'rebuilt))))
 
