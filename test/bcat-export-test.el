@@ -438,7 +438,9 @@ cut by \\hline."
     ;; parts of the words.
     (should (string-match-p (regexp-quote (format "\\definecolor{bcatorig}{HTML}{%s}" bcat-export-original-color)) head))
     (should (string-match-p (regexp-quote (format "\\definecolor{bcattrans}{HTML}{%s}" bcat-export-translation-color)) head))
-    (should (string-match-p (regexp-quote "\\newcommand{\\bcatorig}[1]{\\\\{\\bfseries\\color{bcatorig}#1}}") head))
+    ;; 4.12.: the original ends the paragraph of its mark; no page
+    ;; breaks inside it (bcat-export-mark-stays-with-its-table-smoke)
+    (should (string-match-p (regexp-quote "\\newcommand{\\bcatorig}[1]{\\\\{\\bfseries\\color{bcatorig}#1}{\\interlinepenalty=10000 \\par}}") head))
     (should (string-match-p (regexp-quote "\\newcommand{\\bcattrans}[1]{{\\itshape\\color{bcattrans}#1}}") head))
     (should (string-match-p (regexp-quote "\\newcommand{\\bcatsub}[1]{") head)))
   (let ((out (bcat-export--table-filter
@@ -847,6 +849,38 @@ tables elsewhere (the comparison's overview) belong to none."
     (should (string-match-p (regexp-quote "\\newcommand{\\bcatrunend}") head))
     (should (string-match-p (regexp-quote "\\newenvironment{bcattable}") head))))
 
+(ert-deftest bcat-export-mark-keeps-what-stands-above-its-table ()
+  "4.12. (the handout of MSA IX.64, after 2581378): between a mark ⟦N⟧
+and its table may stand the check line, a paragraph of its own.
+\\bcatkeep before the table ties the table to the check line — but the
+page could still break between the mark (with its original) and the
+check line: the head of the segment alone at the foot, „Check:“ and the
+table on the next page.  Every paragraph between the mark and its table
+begins with \\bcatkeep."
+  ;; the handout in two parts: mark and original are one paragraph
+  (with-temp-buffer
+    (insert "<<skt-1>>⟦1⟧ · x\n@@latex:\\bcatorig{@@a b@@latex:}@@\n\n*Check:* differs\n\n| a |\n| x |\n")
+    (bcat-export--table-runs)
+    (should (equal (concat "<<skt-1>>⟦1⟧ · x\n@@latex:\\bcatorig{@@a b@@latex:}@@\n\n"
+                           "#+LATEX: \\bcatkeep\n*Check:* differs\n\n"
+                           "#+LATEX: \\bcatkeep\\bcatrunbegin\n| a |\n| x |\n#+LATEX: \\bcatrunend\n")
+                   (buffer-string))))
+  ;; the sentence file: the mark a heading, the original a bold line
+  (with-temp-buffer
+    (insert "** <<skt-306>>⟦306⟧ · t\n*a b*\n\n*Prüfen:* weicht ab\n\n| a |\n| x |\n")
+    (bcat-export--table-runs)
+    (should (equal (concat "** <<skt-306>>⟦306⟧ · t\n*a b*\n\n"
+                           "#+LATEX: \\bcatkeep\n*Prüfen:* weicht ab\n\n"
+                           "#+LATEX: \\bcatkeep\\bcatrunbegin\n| a |\n| x |\n#+LATEX: \\bcatrunend\n")
+                   (buffer-string))))
+  ;; the original a paragraph of its own under the mark
+  (with-temp-buffer
+    (insert "⟦2⟧\n\n*a b*\n\n| a |\n| x |\n")
+    (bcat-export--table-runs)
+    (should (equal (concat "⟦2⟧\n\n#+LATEX: \\bcatkeep\n*a b*\n\n"
+                           "#+LATEX: \\bcatkeep\\bcatrunbegin\n| a |\n| x |\n#+LATEX: \\bcatrunend\n")
+                   (buffer-string)))))
+
 (ert-deftest bcat-export-mark-stays-with-its-table-smoke ()
   "Bug (4.12.2026, Carsten on the handout of MSA IX.64, p. 11): the
 heading „Tibetan“ and the mark „⟦495⟧ · Skt. 305“ stood alone at the foot
@@ -873,7 +907,10 @@ to the next page with the table."
                       ;; (the space is tied to the line after it: a
                       ;; line of text between it and the mark)
                       "SECONDLINE\n\n"
-                      "⟦7⟧ · MARKSEVEN\n\n"
+                      ;; the head of a segment as in the handout: mark and
+                      ;; original, then the check line, then the table
+                      "⟦7⟧ · MARKSEVEN\n@@latex:\\bcatorig{@@ORIGSEVEN@@latex:}@@\n\n"
+                      "*Check:* CHECKSEVEN\n\n"
                       (mapconcat (lambda (i) (format "| alpha%d | beta%d |" i i))
                                  (number-sequence 1 20) "\n")
                       "\n")))
@@ -887,6 +924,7 @@ to the next page with the table."
               (should (string-match-p "FIRSTLINE" (funcall page 1)))
               (should (string-match-p "SECONDLINE" (funcall page 1)))
               (should (string-match-p "alpha20" (funcall page 2)))
+              (should (string-match-p "CHECKSEVEN" (funcall page 2)))
               (should-not (string-match-p "MARKSEVEN" (funcall page 1)))
               (should (string-match-p "MARKSEVEN" (funcall page 2))))))
       (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))

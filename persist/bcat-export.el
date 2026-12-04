@@ -434,7 +434,12 @@ vergleich-ta1-1.org, `bcat-analysis--rating-colours')."
    ;; translation, the small title over the parts of the words.
    (format "#+LATEX_HEADER: \\definecolor{bcatorig}{HTML}{%s}\\definecolor{bcattrans}{HTML}{%s}\n"
            bcat-export-original-color bcat-export-translation-color)
-   "#+LATEX_HEADER: \\newcommand{\\bcatorig}[1]{\\\\{\\bfseries\\color{bcatorig}#1}}\n"
+   ;; The original ends the paragraph of its mark, and no page breaks
+   ;; inside that paragraph (\\interlinepenalty; 4.12.: with mark, check
+   ;; line and table tied together the page broke between the mark and
+   ;; its original — \\\\* does not prevent that in a paragraph of two
+   ;; lines, the club and widow penalties make a break of their own).
+   "#+LATEX_HEADER: \\newcommand{\\bcatorig}[1]{\\\\{\\bfseries\\color{bcatorig}#1}{\\interlinepenalty=10000 \\par}}\n"
    "#+LATEX_HEADER: \\newcommand{\\bcattrans}[1]{{\\itshape\\color{bcattrans}#1}}\n"
    "#+LATEX_HEADER: \\newcommand{\\bcatsub}[1]{\\par\\smallskip\\noindent{\\small\\bfseries #1}\\par\\nopagebreak}\n"
    ;; 18.11. (TĀ 1016): the tables of a segment in ONE size.  Every
@@ -893,12 +898,13 @@ past such a line.")
 
 (defun bcat-export--under-mark-p ()
   "Non-nil when above the table at point — blank lines skipped — stands
-a ⟦N⟧ mark, alone or as a heading (the file since 9.11.).  Between the
-mark and the table may stand the original (9.11.: a bold line in the
-file, \\bcatorig in the view) and under it „Prüfen:“ (16.11.; in an
-English handout „Check:“ — `bcat-export--check-labels', 4.12.) — 18.11.,
-TĀ 1016: with the original in between no table was a segment's any
-more, none was laid out for the page."
+a ⟦N⟧ mark, alone or as a heading (the file since 9.11.): the beginning
+of the line of the mark.  Between the mark and the table may stand the
+original (9.11.: a bold line in the file, \\bcatorig in the view) and
+under it „Prüfen:“ (16.11.; in an English handout „Check:“ —
+`bcat-export--check-labels', 4.12.) — 18.11., TĀ 1016: with the original
+in between no table was a segment's any more, none was laid out for the
+page."
   (save-excursion
     (let ((up (lambda ()
                 (and (zerop (forward-line -1))
@@ -909,7 +915,27 @@ more, none was laid out for the page."
              (when (looking-at (concat "\\*" (regexp-opt bcat-export--check-labels) ":\\* "))
                (funcall up))
              (when (looking-at "@@latex:\\\\bcatorig{@@\\|\\*[^* \n][^\n]*\\*[ \t]*$") (funcall up))
-             (looking-at "\\(?:\\*+ \\)?\\(?:<<[^>\n]*>>\\)?⟦[0-9]+⟧[^\n]*$"))))))
+             (and (looking-at "\\(?:\\*+ \\)?\\(?:<<[^>\n]*>>\\)?⟦[0-9]+⟧[^\n]*$")
+                  (point)))))))
+
+(defun bcat-export--keep-under-mark (mark)
+  "In the current (export) buffer, point at the beginning of a table
+under the mark ⟦N⟧ whose line begins at MARK: „#+LATEX: \\bcatkeep“
+before every paragraph between the two — the original where it is a
+paragraph of its own, the check line (`bcat-export--check-labels') —,
+so no page breaks between the mark and its table
+\(`bcat-export--table-runs' ties the table itself).  Leaves point at the
+beginning of the table."
+  (let ((table (point-marker)))
+    (goto-char mark)
+    (forward-line 1)
+    (while (< (point) table)
+      (when (and (not (looking-at "[ \t]*$"))
+                 (save-excursion (forward-line -1) (looking-at "[ \t]*$")))
+        (insert "#+LATEX: \\bcatkeep\n"))
+      (forward-line 1))
+    (goto-char table)
+    (set-marker table nil)))
 
 (defun bcat-export--gloss-run-start-p ()
   "Non-nil when the table at point begins the tables of a segment: it
@@ -967,11 +993,13 @@ reaches to the next mark or heading — the overview and, under its
 translation, the parts of its words (the heading Word Formation of the
 file does not end it); without marks (Tibetan, a first row in Uchen) it
 is the tables with only blank lines between.  The run under a mark
-begins with \\bcatkeep: no page break between the mark (its original,
-its check line) and the first table — 4.12., the handout of MSA IX.64:
-a mark stood alone at the foot of the page, its table on the next.
-Without a mark there is none: what stands before the table is the
-segment before.  For `org-export-before-processing-functions', after
+begins with \\bcatkeep, and so does every paragraph between the mark and
+the table (`bcat-export--keep-under-mark'): no page break between the
+mark, its original, its check line and the first table — 4.12., the
+handout of MSA IX.64: a mark stood alone at the foot of the page, its
+table on the next.  Without a mark there is none: what stands before
+the table is the segment before.  For
+`org-export-before-processing-functions', after
 `bcat-export--marks-apart' — the file stays as it is."
   (save-excursion
     (goto-char (point-min))
@@ -980,8 +1008,10 @@ segment before.  For `org-export-before-processing-functions', after
       (if (or (save-excursion (and (zerop (forward-line -1)) (looking-at "[ \t]*|")))
               (not (bcat-export--gloss-run-start-p)))
           (forward-line 1)
-        (let* ((start (point))
-               (marked (bcat-export--under-mark-p))
+        (let* ((marked (let ((mark (bcat-export--under-mark-p)))
+                         (when mark (bcat-export--keep-under-mark mark))
+                         mark))
+               (start (point))
                (block (save-excursion
                         (let ((e nil))
                           (while (looking-at "|")
