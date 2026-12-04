@@ -75,8 +75,18 @@ translation, the lemma with its links seen from the dossier."
                     "** Segment 1783\n| x |\n\n*Lemma:* verse, [[file:../../Tibetisch-9/analysis/sent-183-mdo.org::Segment 460][Tib. 460]]\n\n"
                     "** Segment 1784\n| y |\n\n"))
           (puthash 1783 "D135b6" folios)
+          (puthash 1784 "D135b7" folios)
           (let ((item (car (bcat-dossier-commentary-items doc folios to))))
             (should (equal "755 · D135b6" (alist-get 'head item)))
+            ;; 3.12. (the handout sets a commentary as running text): the
+            ;; sentence segment by segment too — each with the place of
+            ;; ITS folio line —, and the document it stands in
+            (should (equal '(((uchen . "རང་བཞིན་དང་ནི་ཞེས་བྱ་ནི།") (wylie . "rang bzhin dang ni zhes bya ni/")
+                              (folio . "D135b6") (lemma-p . t))
+                             ((uchen . "རང་བཞིན་ནི་ཆོས་ཀྱི་སྐུ།") (wylie . "rang bzhin ni chos kyi sku/")
+                              (folio . "D135b7") (lemma-p . nil)))
+                           (alist-get 'parts item)))
+            (should (equal doc (alist-get 'doc item)))
             (should (equal (concat "*རང་བཞིན་དང་ནི་ཞེས་བྱ་ནི།*\nrang bzhin dang ni zhes bya ni/\n"
                                    "རང་བཞིན་ནི་ཆོས་ཀྱི་སྐུ།\nrang bzhin ni chos kyi sku/")
                            (alist-get 'lines item)))

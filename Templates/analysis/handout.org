@@ -1,0 +1,228 @@
+#+begin_comment
+VORLAGE Lese-Handout in zwei Teilen (Carsten 3.12.2026, über die
+MSA-Sitzung; Testfall MSA IX.64) — einheitlich für alle Satzdatei-
+Vorlagen, geschrieben von bcat-handout.el (`bcat-handout-text'), gesetzt
+von C-c u H, wenn `bcat-handout-layout' es sagt.
+
+Teil 1 „Reading“, je Einheit (units: Vers/Text → Bhāṣya → Kommentar):
+  VERSE IN ZEILEN, PROSA AM STÜCK (Carsten 3.12., Runde 5, für alle
+  Vorlagen; das Modul entscheidet, `bcat-handout--verse-p').
+  *** Sanskrit — ein Vers: Devanāgarī über IAST, Zeile für Zeile
+      (sanskrit); Prosa (das Bhāṣya, ein Prosasatz): Devanāgarī als
+      fortlaufender Block (running-devanagari, im Block bcatnagari des
+      Exports), darunter das IAST am Stück (running-iast).  Darunter NUR
+      die Übersetzung des Sanskrit (sanskrit-translation);
+  *** Tibetan — ein Vers: Uchen über Wylie (tibetan); Prosa: Uchen am
+      Stück (running-uchen), dann Wylie (running-wylie).  Darunter NUR
+      die Übersetzung des Tibetischen (tibetan-translation).  Ein
+      Kommentar als GANZES
+      (Carsten 3.12., Runde 4; vorher Satz für Satz
+      mit Überschriften „N · Folio“): drei fortlaufende Blöcke — Uchen
+      (running-uchen, im Block bcatuchen des Exports: tibetische
+      Schrift, Flattersatz, kein Shad am Zeilenanfang), Wylie
+      (running-wylie), Übersetzung des Tibetischen
+      (tibetan-translation) —, alle drei mit einem neuen Absatz an
+      derselben Stelle: wo der Kommentar eine Verszeile aufnimmt (Runde
+      5).  Der Ort im Blockdruck steht klein in der
+      Zeile, wo die Foliozeile wechselt (\bcatfolio, „[D137b1]“; das
+      Modul setzt die Marken).  Die Sätze mit ihren Nummern hat Teil 2;
+  *** Translations — erst danach, als eigener Unterpunkt: Proposed
+      translation (proposal), Reference translations (references),
+      Later Tibetan commentary (later-commentary; nur am Vers),
+      Translations compared (compared).
+  Was fehlt, entfällt samt Überschrift — kein Platzhalter.
+Teil 2 „Philological analysis“, wieder je Einheit: analysis (Vorlage
+  handout-analysis bzw. die Philologie der Kommentardokumente).
+Sprünge: read-<id> ↔ ana-<id>; ein Kommentarsatz in Teil 2 ist das
+Sprungziel ana-<id>-N.  „Text ↑“ steht nur unter der Überschrift der
+Einheit (Runde 5; an jedem Satz führte es an dieselbe Stelle).
+
+Alle festen Beschriftungen sind Felder l-… (bcat-handout--labels, en/de)
+— hier steht kein Wort in einer Sprache fest.  Die Fußleiste (bar)
+setzt das Modul, mit den Namen der Einheiten („Reading: Verse · Bhāṣya ·
+Sthiramati | Philological analysis: …“) — #+CAT_BAR: own sagt dem
+Export, dass das Dokument seine eigene hat.  #+CAT_VERBATIM: italic sagt
+ihm: =la= und ~she na~ (Partikeln der Analyse) kursiv wie die übrigen
+Wylie-Wörter, nicht in Schreibmaschinenschrift (Runde 5).
+
+Ganz am Schluss — nach Teil 2 und, wo es sie gibt, Further reading und
+Notes — die SIGLENLISTE des Dokuments (sigla; Carsten 3.12., Runde 6):
+der Text der Datei aus #+TIBETAN_SIGLA: der Quelle, wie ihn das alte
+Handout druckt (ohne #+-Zeilen und Kommentare; `bcat-handout-sigla').
+Keine eigene Seite; die Fußleiste endet dann mit dem Sprung „| Sigla“.
+Ein Dokument ohne Siglendatei: kein Teil, kein Sprung.
+
+Seiten (3.12., Probe-PDF IX.64: nach jedem Block eine neue Seite, 52
+Seiten mit viel Leerraum): der Text läuft fort.  Eine neue Seite nur
+vor Teil 2 und den Teilen danach (Further reading, Notes; nicht vor der
+Siglenliste).  Vor jeder weiteren Einheit eines
+Teils steht \bcatunit (unit-break, analysis-break; das Modul setzt die
+Zeile): Abstand — oder eine neue Seite, wenn von der Seite weniger als
+ein Drittel übrig ist, damit eine Einheit nicht am Seitenfuß beginnt.
+
+Überschriften der Ebenen 4 und 5 (Proposed translation, Reference
+translations …, ein Segment eines Kommentars, ein Diskussionspunkt) stehen auf
+eigener Zeile — fett-kursiv bzw. kursiv —, nicht wie in der Klasse
+article als Vorspann im Absatz: „Reference translations Thurman 2004:
+…“ las sich als ein Satz (Probe-PDF IX.64, 3.12.).
+#+end_comment
+#+TITLE: {{title}}
+#+OPTIONS: toc:nil num:nil title:nil author:nil date:nil
+#+CAT_BAR: own
+#+CAT_VERBATIM: italic
+#+LATEX_HEADER: \makeatletter
+#+LATEX_HEADER: \renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{2.2ex \@plus .6ex \@minus .2ex}{0.4ex}{\normalfont\normalsize\bfseries\itshape}}
+#+LATEX_HEADER: \renewcommand\subparagraph{\@startsection{subparagraph}{5}{\z@}{1.6ex \@plus .5ex \@minus .2ex}{0.2ex}{\normalfont\normalsize\itshape}}
+#+LATEX_HEADER: \makeatother
+#+LATEX_HEADER: \newcommand{\bcatunit}{\par\ifdim\dimexpr\pagegoal-\pagetotal\relax<0.33\textheight\clearpage\else\bigskip\fi}
+#+LATEX_HEADER: \newcommand{\bcatfolio}[1]{{\normalfont\scriptsize[#1]}\nobreak}
+{{bar}}
+
+* {{l-reading}}
+:PROPERTIES:
+:CUSTOM_ID: reading
+:END:
+{{#units}}
+{{unit-break}}
+** {{heading}}
+:PROPERTIES:
+:CUSTOM_ID: read-{{id}}
+:END:
+{{#analysis-p}}
+[[#ana-{{id}}][{{l-to-analysis}}]]
+
+{{/analysis-p}}
+{{#sanskrit-p}}
+*** {{l-sanskrit}}
+{{#sanskrit}}
+#+begin_verse
+{{sanskrit}}
+#+end_verse
+
+{{/sanskrit}}
+{{#running-devanagari}}
+#+begin_bcatnagari
+{{running-devanagari}}
+#+end_bcatnagari
+
+{{/running-devanagari}}
+{{#running-iast}}
+{{running-iast}}
+
+{{/running-iast}}
+{{#sanskrit-translation}}
+*{{l-translation-sanskrit}}:* {{sanskrit-translation}}
+
+{{/sanskrit-translation}}
+{{/sanskrit-p}}
+{{#tibetan-p}}
+*** {{l-tibetan}}
+{{#tibetan}}
+#+begin_verse
+{{tibetan}}
+#+end_verse
+
+{{/tibetan}}
+{{#running-uchen}}
+#+begin_bcatuchen
+{{running-uchen}}
+#+end_bcatuchen
+
+{{/running-uchen}}
+{{#running-wylie}}
+{{running-wylie}}
+
+{{/running-wylie}}
+{{#tibetan-translation}}
+*{{l-translation-tibetan}}:* {{tibetan-translation}}
+
+{{/tibetan-translation}}
+{{/tibetan-p}}
+{{#translations-p}}
+*** {{l-translations}}
+{{#proposal}}
+**** {{l-proposed}}
+{{proposal}}
+
+{{/proposal}}
+{{#references}}
+**** {{l-references}}
+{{references}}
+
+{{/references}}
+{{#later-commentary}}
+**** {{l-later-commentary}}
+{{later-commentary}}
+
+{{/later-commentary}}
+{{#compared}}
+**** {{l-compared}}
+{{compared}}
+
+{{/compared}}
+{{/translations-p}}
+{{/units}}
+
+#+LATEX: \clearpage
+* {{l-analysis}}
+:PROPERTIES:
+:CUSTOM_ID: analysis
+:END:
+{{#units}}
+{{#analysis-p}}
+{{analysis-break}}
+** {{heading}}
+:PROPERTIES:
+:CUSTOM_ID: ana-{{id}}
+:END:
+[[#read-{{id}}][{{l-to-text}}]]
+
+{{analysis}}
+
+{{/analysis-p}}
+{{/units}}
+{{#lectures-p}}
+#+LATEX: \clearpage
+* {{l-further-reading}}
+:PROPERTIES:
+:CUSTOM_ID: further-reading
+:END:
+{{#lectures}}
+** {{lecture-name}}
+{{#excerpt}}
+{{excerpt}}
+
+{{/excerpt}}
+/{{l-lecture-note}}/
+
+{{/lectures}}
+{{/lectures-p}}
+{{#notes-p}}
+#+LATEX: \clearpage
+* {{l-notes}}
+:PROPERTIES:
+:CUSTOM_ID: notes
+:END:
+{{#working-translation}}
+** {{l-working-translation}}
+{{working-translation}}
+
+{{/working-translation}}
+{{#my-notes}}
+** {{l-my-notes}}
+{{my-notes}}
+
+{{/my-notes}}
+{{/notes-p}}
+{{#sigla}}
+* {{l-sigla}}
+:PROPERTIES:
+:CUSTOM_ID: sigla
+:END:
+{{sigla}}
+
+{{/sigla}}
+{{#footnotes}}
+
+{{footnotes}}
+{{/footnotes}}

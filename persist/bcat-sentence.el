@@ -64,6 +64,13 @@ the old pipeline."
                                nil t)
         (match-string 1)))))
 
+(defun bcat-sentence-target-language (source)
+  "The target language of the source file SOURCE (#+TIBETAN_TARGET_LANG:
+\"en\", \"de\") — the language of the class —, or nil when it names none."
+  (let ((value (and source (file-readable-p source)
+                    (bcat-sentence--header-value source "TIBETAN_TARGET_LANG"))))
+    (and value (not (string-blank-p value)) (string-trim value))))
+
 (defun bcat-sentence--header-values (file key)
   "The values of every #+KEY: line in the head of FILE, in order."
   (when (and file (file-readable-p file))

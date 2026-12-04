@@ -1,0 +1,83 @@
+#+begin_comment
+TEIL des Lese-Handouts (Carsten 3.12.2026): EIN Segment in Teil 2 —
+eingebunden für die Sanskrit- wie für die tibetischen Segmente
+(handout-analysis).  Die Marke ⟦N⟧ mit ihrem Sprungziel (target: skt-N
+bzw. tib-N) und dem Verweis auf die andere Sprache (mark), bei Sanskrit
+die Originalzeile (original: Padapāṭha) und der Befund der
+Padapāṭha-Prüfung (check), die Tabelle, → die Übersetzung des Segments —
+und DIREKT darunter die Schnipsel der Referenzübersetzungen zu diesem
+Segment (snippets; bisher standen sie gesammelt unter „Translations per
+segment“).  Dann, was zum Segment gehört: Wortbildung, Sandhi, Formen,
+Komposita, Struktur, Anmerkung, Begriffe, Unterschiede, der Punkt zur
+Diskussion (discuss), der Verweis in den Kommentar (commentary).
+Unterschiede und Kommentar-Verweis betreffen die Stelle, nicht das eine
+Segment: das Modul lässt sie nur am tibetischen Segment stehen, bei
+mehreren mit demselben Text am letzten (`bcat-handout--once-per-place',
+Carsten 3.12., Runde 7); am Sanskrit-Segment nur, was kein tibetisches
+sagt.
+Beschriftungen: Felder l-… (Sprache des Handouts).
+#+end_comment
+<<{{target}}>>⟦{{num}}⟧{{mark}}
+{{#original}}
+@@latex:\bcatorig{@@{{original}}@@latex:}@@
+{{/original}}
+{{#check}}
+
+*{{l-check}}:* {{check}}
+{{/check}}
+
+{{#gloss-table}}
+{{gloss-table}}
+
+{{/gloss-table}}
+{{#segment-translation}}
+@@latex:\bcattrans{@@→ {{segment-translation}}@@latex:}@@
+
+{{/segment-translation}}
+{{#snippets}}
+{{snippets}}
+
+{{/snippets}}
+{{#formation-tables}}
+@@latex:\bcatsub{@@{{l-word-formation}}@@latex:}@@
+
+{{formation-tables}}
+
+{{/formation-tables}}
+{{#sandhi}}
+*{{l-sandhi}}:* {{sandhi}}
+
+{{/sandhi}}
+{{#forms}}
+*{{l-forms}}:*
+{{forms}}
+
+{{/forms}}
+{{#compounds}}
+*{{l-compounds}}:* {{compounds}}
+
+{{/compounds}}
+{{#structure}}
+*{{l-structure}}:* {{structure}}
+
+{{/structure}}
+{{#note}}
+*{{l-note}}:* {{note}}
+
+{{/note}}
+{{#concepts}}
+*{{l-concepts}}:* {{concepts}}
+
+{{/concepts}}
+{{#differences}}
+*{{l-differences}}:* {{differences}}
+
+{{/differences}}
+{{#discuss}}
+{{discuss}}
+
+{{/discuss}}
+{{#commentary}}
+{{commentary}}
+
+{{/commentary}}

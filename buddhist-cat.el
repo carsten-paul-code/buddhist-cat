@@ -544,6 +544,7 @@ in the appropriate instance."
 (require 'bcat-outline-draft)
 (require 'bcat-zettel)
 (require 'bcat-dossier)
+(require 'bcat-handout)
 (require 'bcat-survey)
 (require 'bcat-second-opinion)
 

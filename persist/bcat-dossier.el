@@ -215,7 +215,12 @@ Wylie lines, a line of a segment that takes up the verse — *Lemma:* or
 „(lemma)“ in its analysis — in bold), (item-translation . …), (lemma .
 the *Lemma:* line, its links seen from the folder TO), (item-link . into
 the analysis of the sentence in the document — not with PDF: there the
-analysis is in the commentary's own document, 22.11.)."
+analysis is in the commentary's own document, 22.11.).
+
+For who sets the sentences as running text (3.12., the handout in two
+parts): (parts . the same lines segment by segment — ((uchen . U) (wylie
+. W) (folio . the place of THIS segment) (lemma-p . t when it takes up
+the verse)) …) and (doc . DOC)."
   (let* ((whole (bcat-commentary-doc-text doc))
          (from (file-name-directory doc))
          (part (lambda (title)
@@ -250,16 +255,24 @@ analysis is in the commentary's own document, 22.11.)."
                          (setq s se)))
                      (nreverse out)))
              (folio (and segs (gethash (car (car segs)) folios)))
-             (lines '()))
+             (lines '())
+             (parts '()))
         (cl-loop for (u w) on verse by #'cddr
                  for i from 0
-                 do (push (if (and (cdr (nth i segs)) (bcat-dossier--filled u)) (format "*%s*" (string-trim u)) u)
-                          lines)
-                 (when w (push w lines)))
+                 do (let ((lemma (and (cdr (nth i segs)) (bcat-dossier--filled u) t)))
+                      (push (if lemma (format "*%s*" (string-trim u)) u) lines)
+                      (when w (push w lines))
+                      (push `((uchen . ,(string-trim u))
+                              (wylie . ,(and w (string-trim w)))
+                              (folio . ,(and (nth i segs) (gethash (car (nth i segs)) folios)))
+                              (lemma-p . ,lemma))
+                            parts)))
         (push `((head . ,(if folio (format "%s · %s" n folio) n))
                 (item-link . ,(unless pdf
                                 (format "[[file:%s::*Sentence %s][Analyse]]" (file-relative-name doc to) n)))
                 (lines . ,(string-join (nreverse lines) "\n"))
+                (parts . ,(nreverse parts))
+                (doc . ,doc)
                 (item-translation . ,(and (string-match "^\\*Translation:\\* \\(.+\\)$" body)
                                           (match-string 1 body)))
                 (lemma . ,(and (string-match "^\\*Lemma:\\* \\(.+\\)$" analysis)

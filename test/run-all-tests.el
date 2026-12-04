@@ -297,6 +297,9 @@ body in the test suite (the transport self-tests only).")
 ;; 27.11.: the second opinion (Fable) on the ambiguities of a sentence.
 (condition-case nil (require 'bcat-second-opinion-test) (error nil))
 
+;; 3.12.: the reading handout in two parts (Reading / Philological analysis).
+(condition-case nil (require 'bcat-handout-test) (error nil))
+
 ;; ---------------------------------------------------------------------------
 ;; Visibility guard for the silent `(condition-case nil … (error nil))'
 ;; pattern above.  That pattern lets a test file that fails to compile /

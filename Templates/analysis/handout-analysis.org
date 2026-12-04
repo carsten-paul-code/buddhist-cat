@@ -1,0 +1,65 @@
+#+begin_comment
+TEIL des Lese-Handouts (Carsten 3.12.2026): Teil 2 „Philological
+analysis“ der Einheit einer Satzdatei (Vers/Text, bei AS auch der
+Bhāṣya-Satz) — je Sprache (languages: erst Sanskrit, dann Tibetisch,
+spiegelbildlich zu Teil 1; `bcat-handout--languages').
+
+Hat die Einheit BEIDE Sprachen, steht jede unter ihrer Überschrift
+(language: „*** Sanskrit“, „*** Tibetan“ — Carsten 3.12., Runde 7: ohne
+sie folgten die tibetischen Segmente unvermittelt auf die des Sanskrit,
+der Vers schien mit dem Sanskrit zu enden).  Eine Sprache allein steht
+ohne Überschrift.
+
+Unter jeder Sprache zuerst ihre Segmente (fortlaufend, keine neue Seite)
+— je Segment die Vorlage handout-segment, die Schnipsel der
+Referenzübersetzungen direkt am Segment —, dann, was ihren Satz im
+Ganzen betrifft (whole-p): Metrum (scansion), Grammatik, die tibetische
+Wiedergabe (rendering, nur beim Tibetischen), Übersetzungsvorschlag und
+Diskussionspunkte der Datei, die nicht die führende ist (proposal,
+compared — die der führenden stehen in Teil 1), Mehrdeutigkeiten und
+zweite Meinung (philology).
+
+Überschriften hier ab Ebene 3 (unter „** <Einheit>“ in Teil 2): mit
+Sprachüberschrift ist „The sentence as a whole“ Ebene 4, ohne sie Ebene
+3; die Diskussionspunkte in compared sind Ebene 5.
+#+end_comment
+{{#languages}}
+{{#language}}
+*** {{language}}
+{{/language}}
+{{#segments}}
+{{> handout-segment}}
+{{/segments}}
+{{#whole-p}}
+{{#language}}
+**** {{l-whole}}
+{{/language}}
+{{^language}}
+*** {{l-whole}}
+{{/language}}
+{{#scansion}}
+{{scansion}}
+
+{{/scansion}}
+{{#grammar}}
+*{{l-grammar}}:* {{grammar}}
+
+{{/grammar}}
+{{#rendering}}
+*{{l-rendering}}:* {{rendering}}
+
+{{/rendering}}
+{{#proposal}}
+{{proposal}}
+
+{{/proposal}}
+{{#compared}}
+{{compared}}
+
+{{/compared}}
+{{#philology}}
+{{philology}}
+
+{{/philology}}
+{{/whole-p}}
+{{/languages}}

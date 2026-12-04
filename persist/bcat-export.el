@@ -92,17 +92,19 @@ document „Satz N“); nil only writes the PDF next to the file."
                  (_ (string c))))
              (or s "") ""))
 
-(defun bcat-export-head-lines (folder work sent-num verse)
+(defun bcat-export-head-lines (folder work sent-num verse &optional sentence-word)
   "The #+LATEX_HEADER lines of the running head: FOLDER · WORK
 \(italic) · Satz SENT-NUM · VERSE (left), the page number (right);
-without SENT-NUM (a commentary document) no „Satz“."
+without SENT-NUM (a commentary document) no „Satz“.  SENTENCE-WORD: the
+word for „Satz“ (3.12.: an English handout said „Satz 136“ — the
+handout in two parts passes its own, `bcat-handout-label')."
   (concat
    "#+LATEX_HEADER: \\usepackage{fancyhdr}\\pagestyle{fancy}\\fancyhf{}\\renewcommand{\\headrulewidth}{0.4pt}\n"
    (format "#+LATEX_HEADER: \\fancyhead[L]{\\small %s}\\fancyhead[R]{\\small\\thepage}\n"
            (mapconcat #'identity
                       (delq nil (list (bcat-export--latex-escape folder)
                                       (format "\\textit{%s}" (bcat-export--latex-escape work))
-                                      (and sent-num (format "Satz %d" sent-num))
+                                      (and sent-num (format "%s %d" (or sentence-word "Satz") sent-num))
                                       (and verse (bcat-export--latex-escape verse))))
                       " · "))))
 
@@ -1355,11 +1357,14 @@ foot of every page carries a bar of links to the parts (the reMarkable
 follows internal links since 2.6), placed after the running head
 \(whose \\fancyhf{} would clear it).  Without parts, or with one alone
 \(19.11.: „Worum es geht“ as a document of its own — one needs no bar),
-nothing changes.  For `org-export-before-processing-functions'."
+nothing changes — nor in a document that brings its own bar and page
+breaks (#+CAT_BAR: own; 3.12., the handout in two parts: its bar names
+the units of both parts).  For `org-export-before-processing-functions'."
   (save-excursion
     (goto-char (point-min))
-    (let ((parts '()))
-      (while (re-search-forward "^\\* \\(.+?\\)[ \t]*$" nil t)
+    (let ((parts '())
+          (own (save-excursion (re-search-forward "^#\\+CAT_BAR:[ \t]*own[ \t]*$" nil t))))
+      (while (and (not own) (re-search-forward "^\\* \\(.+?\\)[ \t]*$" nil t))
         (let* ((title (match-string-no-properties 1))
                (beg (copy-marker (line-beginning-position)))
                (id (save-excursion
@@ -1442,6 +1447,12 @@ old handout, discussion paper)."
       (delete-file tex)))
   pdf)
 
+(defvar bcat-export-headline-levels 4
+  "How many levels of headings the PDF sets as headings (deeper ones
+become list items).  4 since 2.11. (a unit of the comparison); the
+handout in two parts binds 5 — part, unit, block, sub-block, point of
+the discussion.")
+
 (defun bcat-export-pdf (file &optional head)
   "Export the sentence FILE to PDF beside it and return the PDF path.
 HEAD (lines from `bcat-export-head-lines') goes into the export copy,
@@ -1482,7 +1493,7 @@ LuaLaTeX could not set land in `bcat-export--missing'."
                             (org-latex-tables-centered nil)
                             ;; **** (a unit of the comparison, 2.11.) as a
                             ;; heading, not as a list item.
-                            (org-export-headline-levels 4)
+                            (org-export-headline-levels bcat-export-headline-levels)
                             ;; The parts of the view are linked by their
                             ;; CUSTOM_ID (the bar at the foot, ⟦N⟧ →
                             ;; grammar-N): those are the labels.
@@ -1872,6 +1883,35 @@ nothing follows — what did not get there goes with the next export."
                ;; only when there is one: the upload of before takes six
                (and moves (list moves)))))))
 
+(defvar bcat-handout-layout)
+(declare-function bcat-handout-text "bcat-handout" (file))
+
+(defvar bcat-export--handouts-done t
+  "The lead files whose handout in two parts was set in this run of
+C-c u H or of a fetch's export — a commentary document asks for the
+handouts of its verses, the verses for their own —, or t: not counted
+\(a single export).")
+
+(defun bcat-export--claim-handout (lead)
+  "Non-nil when the handout of the lead file LEAD is to be set in this
+run (`bcat-export--handouts-done'), noting it."
+  (let ((key (expand-file-name lead)))
+    (cond ((not (listp bcat-export--handouts-done)) t)
+          ((member key bcat-export--handouts-done) nil)
+          (t (push key bcat-export--handouts-done) t))))
+
+(defun bcat-export--two-parts (file)
+  "The handout in two parts the sentence FILE belongs to
+\(`bcat-handout-text'), when `bcat-handout-layout' asks for it — nil
+otherwise, and when FILE has none (old layout) or it cannot be written:
+then C-c u H sets the PDF as before."
+  (and (bound-and-true-p bcat-handout-layout)
+       (require 'bcat-handout nil t)
+       (condition-case err (bcat-handout-text file)
+         (error (message "Handout von %s nicht gesetzt (%s) — das PDF wie bisher"
+                         (file-name-nondirectory file) (error-message-string err))
+                nil))))
+
 (defun bcat-export-file (file)
   "C-c u H for the sentence FILE: PDF with running head, moved into the
 handouts folder under its speaking name (Carsten 30.10.: „Das PDF
@@ -1896,30 +1936,58 @@ as in the Finder (`bcat-export--device-folder'), each only when the
 device does not have it as it is (`bcat-export--on-device-p',
 `bcat-export-force-upload'); a version that is there goes into the
 folder's Archiv under its date (`bcat-export--upload-row').  Returns
-the PDF path (the first's)."
+the PDF path (the first's).
+3.12.: with `bcat-handout-layout' the PDF is the handout in two parts
+\(`bcat-handout-text': Reading / Philological analysis, each per unit
+verse → bhāṣya → commentary, the labels in its language) — of the verse
+\(sentence) FILE belongs to, once per run.  A commentary document then
+has no PDF of its own: asked for it, the handouts of the verses it
+covers are set.  A file that has no such handout (old layout) is set
+as before."
+  (let ((handout (bcat-export--two-parts file)))
+    (if (not handout)
+        (bcat-export--file file nil)
+      (let* ((lead (plist-get handout :lead))
+             (pdf (if (bcat-export--claim-handout lead)
+                      (bcat-export--file file handout)
+                    (plist-get (bcat-export-info lead) :handout))))
+        (when (equal (bcat-sentence-file-p file) "commentary")
+          (dolist (verse (bcat-export--doc-verses file))
+            (unless (or (file-equal-p verse lead) (not (bcat-sentence-file-p verse)))
+              (bcat-export-file verse))))
+        pdf))))
+
+(defun bcat-export--file (file handout)
+  "The work of `bcat-export-file' for FILE; HANDOUT — nil, or the
+handout in two parts FILE belongs to (`bcat-export--two-parts'), set in
+place of the view or the dossier, under the name and label of its lead."
   (let* ((status-file file)
          ;; 22.11.: a commentary document is exported itself, not the
-         ;; dossier of its verse
-         (commentary (equal (bcat-sentence-file-p file) "commentary"))
+         ;; dossier of its verse (3.12.: nor with a handout — that is
+         ;; its verse's)
+         (commentary (and (not handout) (equal (bcat-sentence-file-p file) "commentary")))
          (dossier (and (not commentary)
                        (fboundp 'bcat-dossier-pdf-text)
                        (condition-case err (bcat-dossier-pdf-text file)
                          (error (message "Lesedossier-PDF von %s nicht gesetzt (%s)"
                                          (file-name-nondirectory file) (error-message-string err))
                                 nil))))
-         (file (or (plist-get dossier :lead) file))
+         (file (or (plist-get handout :lead) (plist-get dossier :lead) file))
          (info (bcat-export-info file))
-         (head (bcat-export-head-lines (plist-get info :folder) (plist-get info :work)
-                                       (plist-get info :sent-num)
-                                       ;; a commentary document: its name
-                                       ;; („MSA XI.15 Bhāṣya“) says more
-                                       ;; than the verses alone
-                                       (if commentary (plist-get info :label) (plist-get info :verse))))
+         (head (or (plist-get handout :head)
+                   (bcat-export-head-lines (plist-get info :folder) (plist-get info :work)
+                                           (plist-get info :sent-num)
+                                           ;; a commentary document: its name
+                                           ;; („MSA XI.15 Bhāṣya“) says more
+                                           ;; than the verses alone
+                                           (if commentary (plist-get info :label) (plist-get info :verse)))))
          (views (condition-case err (bcat-export-views file)
                   (error (message "PDF-Ansicht von %s nicht gesetzt (%s) — die Datei selbst"
                                   (file-name-nondirectory file) (error-message-string err))
                          nil)))
-         (view (or (plist-get dossier :text) (plist-get views :view)))
+         (view (or (plist-get handout :text) (plist-get dossier :text) (plist-get views :view)))
+         ;; the handout: part, unit, block, sub-block, point
+         (bcat-export-headline-levels (if handout 5 bcat-export-headline-levels))
          ;; 19.11.: „Worum es geht“ as a PDF of its own — beside the
          ;; file's, in handouts/ or (without that folder) beside the file;
          ;; 22.11.: a dossier's too (`bcat-dossier-pdf-text', :overview);
@@ -2105,6 +2173,7 @@ rmapi failure must not spoil the landed analysis."
                        (bcat-second-opinion-pending-p file))))
     (let* ((commentary (equal (bcat-sentence-file-p file) "commentary"))
            (bcat-export--condensed-done '())
+           (bcat-export--handouts-done '())
            (export (lambda (f)
                      (condition-case err
                          (bcat-export-file f)
@@ -2173,6 +2242,7 @@ dossier, those the device does not have as they are
   (interactive)
   (let ((file (buffer-file-name))
         (bcat-export--condensed-done '())
+        (bcat-export--handouts-done '())
         (bcat-export-force-upload (or bcat-export-force-upload (and current-prefix-arg t))))
     (cond
      ((and file (bcat-sentence-file-p file))
