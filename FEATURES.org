@@ -1,0 +1,487 @@
+#+TITLE: Buddhist CAT — Feature-Liste
+#+SUBTITLE: Stand 30.11.2026 (Repo-Stand 02ba8ef, 27.11.)
+#+AUTHOR: Carsten Paul
+#+OPTIONS: toc:2 num:nil ^:nil
+#+STARTUP: showall
+
+# Aus dem Code, CLAUDE.md (§5.1–§5.74), den Vorlagen unter
+# Templates/analysis/ und den Modulkommentaren zusammengestellt.
+# FEATURES.md daneben ist etwas anderes: der automatisch erzeugte
+# Auszug der BDD-Specs (make docs-bdd), Stand Dezember 2025.
+
+* Was das Werkzeug ist
+
+Buddhist CAT ist ein Emacs-Lisp-System zum computergestützten Lesen und
+Übersetzen buddhistischer Quellen in klassischem Tibetisch und Sanskrit.
+Es ist für Reading-Klassen und das eigene Studium gebaut: aus einer
+org-Quelle (Section → Satz → Segment) entstehen je Satz oder Vers
+Satzdateien mit Glossentabellen, Grammatik, Übersetzungsvergleich und
+Begriffserklärungen, die als PDF auf dem reMarkable landen. Regelbasierte
+Philologie (Wörterbücher, Hill-Verben, Bialek-Partikeln, Sanskrit-Metrik)
+und KI-Abrufe (Claude Opus 5.5, zweite Meinung Fable 5.2, DharmaMitra)
+greifen ineinander; alles landet in org-Dateien, die von Hand
+weiterbearbeitet werden und bei jedem Neubau geschützt bleiben.
+
+| Kennzahl                              | Wert                                               |
+|---------------------------------------+----------------------------------------------------|
+| Repo                                  | ~/buddhist-cat, GitHub carsten-paul-code/buddhist-cat |
+| Lizenz / Emacs                        | GPL-3.0, Emacs 27.1+                               |
+| Umfang                                | ≈ 68 000 Zeilen Elisp in ~100 Modulen (ohne Tests) |
+| Tests                                 | 3069 ERT-Tests (30.11. grün, 2 übersprungen) + 251 BDD-Specs, ≈ 62 000 Zeilen |
+| Einstellbares                         | 125 defcustom-Variablen                            |
+| Historie                              | 1017 Commits seit 4.12.2025 (Versionen laut README seit 11/2024); Oktober + November 2026 je > 220 Commits |
+| Vorlagen                              | 8 Satzdatei-/Dokumentvorlagen + 12 PDF-Vorlagen    |
+| Wörterbuch                            | Steinert-Sammlung als SQLite (~220 MB, ~800 000 Einträge aus ~60 Glossaren) + Rangjung Yeshe (162 732) + Komposita (2,9 MB) + Eigennamen |
+
+* Der Weg eines Textes (Kurzfassung)
+
+1. *Quelle vorbereiten*: OCR (BDRC) oder Wylie-Import → org-Datei
+   Section → Satz → Segment, Kopfzeilen (Vorlage, Zielsprache,
+   Parallele, Kommentar), Gliederung (sa bcad) per Entwurf.
+2. *Satzdatei anlegen* (C-c u A): Rumpf ohne KI — Schrift, Umschrift,
+   Wörterbuch-Glossentabellen, Referenzübersetzungen.
+3. *Abruf* (C-c u G): ein JSON-Abruf je Satz füllt Glossen, Übersetzung,
+   Grammatik, Konzepte, Vergleich, „Worum es geht“; dazu DharmaMitra,
+   Zuordnung der Referenzen, Überblick, zweite Meinung, Dossier.
+4. *Lesen*: im .org mit Farben und eingeklappten Abschnitten (MacBook),
+   als PDF auf dem reMarkable (C-c u H legt es automatisch dorthin).
+5. *Pflegen*: geprüfte Fassungen schützen, ohne Abruf neu setzen
+   (C-c u L), Belege in den Zettelkasten, Abweichungen anzeigen.
+
+* 1. Quellen vorbereiten (doc-prep/, C-c o …)
+
+- *Dokument-Assistent* (C-c o d): zwölf Schritte in einem Dialog —
+  Eingabeweg (OCR / Wylie / Tibetisch), Validierung, Umwandlung,
+  Ablage in „work in progress“, Zielsprache, Genre, Autor, Kontext,
+  Klassenmodus, Satzdetail, Resources-Gerüst, Satzstruktur, erster
+  Analyselauf. Wiederaufnahme: vorhandene Kopfzeilen sind Vorgaben.
+- *Genre-Taxonomie*: 12 traditionelle Gattungen (rnam thar, lam rim,
+  mgur, mdo, rgyud, bstan bcos, snyan ngag, gtam rgyud, 'grel pa,
+  ṭīkā, gter ma, gdams ngag) + 2 Altschlüssel; jede mit Hinweis für den
+  Prompt.
+- *Metadaten-Vorschlag per KI* (C-c o D): Genre, Autor, Kontext als
+  Vorschlag in die Kopfzeilen.
+- *OCR*: Anbindung der BDRC-OCR-App (Modelle Woodblock, Woodblock-Stacks,
+  Modern, Ume), Import aus Datei/Puffer/Zwischenablage (C-c o i …),
+  geführter Ablauf (C-c o w), *Wörterbuch-Validierung* der Silben
+  (C-c o v) und *KI-Korrektur* (C-c o c).
+- *Wylie-Import* (C-c o y / Y): Wylie → Unicode über pyewts, vorab
+  Prüfung auf verdächtige Zeichen, Absatz- und Segmentzählung.
+- *Formatierung*: Segmentierung am Shad (C-c o f, Puffer/Region),
+  Schnellwege Vers (C-c o V) und Pecha (C-c o p).
+- *Satzstruktur*: Satzgrenzen erkennen (C-c s s), Struktur eintragen
+  (C-c s S), Satzanfang von Hand setzen (C-c s m); Neusegmentierung als
+  ein Lauf (C-c s Z: archivieren → zurücksetzen → neu segmentieren →
+  Satzdateien anlegen), Einzelschritte C-c s X / U / N.
+- *Migration* alter Markierungen (〔seg:N〕, 〔trans:N〕) in
+  org-Überschriften; *Reorganisation* der Analyse-Dateien nach
+  geänderter Segmentierung mit Vorschau (C-c u O / U).
+- *Sanskrit-Quelle importieren* (C-c o k): Devanāgarī → IAST, Kaskade.
+- *Gliederung (sa bcad)* je Dokument: `Gliederung-<Quelle>.org` neben
+  der Quelle (Werk im Ganzen, Knoten mit „Sätze A–B“, eine Zeile je
+  Satz, Anhang „Ort im Ganzen“). C-c u S entwirft sie per Abruf —
+  „reverse“ aus dem, was schon analysiert ist —, ein von Hand
+  bearbeiteter Entwurf wird nie überschrieben.
+
+* 2. Satzdateien nach Vorlage (der Kern seit 28.10.2026)
+
+** Vorlagen (Templates/analysis/)
+
+| Vorlage              | Kopfzeile der Quelle                         | Für                                             |
+|----------------------+----------------------------------------------+-------------------------------------------------|
+| tibetan              | #+CAT_TEMPLATE: tibetan                      | tibetische Prosa und Verse (Tibetisch V)        |
+| sanskrit             | #+CAT_TEMPLATE: sanskrit                     | Sanskrit mit Rezitation und Padapāṭha (Tantrāloka) |
+| bilingual            | bilingual + #+CAT_PARALLEL                   | Sanskrit mit tibetischer Übersetzung (AS, MSA)  |
+| bilingual-tibetan    | bilingual-tibetan + #+CAT_PARALLEL           | die tibetische Seite des Paars                  |
+| commentary           | commentary + #+CAT_COMMENTS_ON               | ein Kommentardokument je Vers (Bhāṣya, Phywa pa, Sthiramati) |
+| dossier              | —                                            | Lesedossier eines Verses (C-c u V)              |
+| survey               | —                                            | Überblick über die Quellen einer Stelle (C-c u Q) |
+| checklist-sanskrit   | —                                            | Prüfliste (23 Regeln) im Prompt jedes Sanskrit-Abrufs |
+| pdf-*                | —                                            | Teile des PDF-Exports (Reading-Seite, Grammatik, Konzepte, Diskussion, Notizen, Vorträge, Überblick) |
+
+- Mustache-artige Platzhalter (`{{feld}}`, `{{#liste}}…{{/liste}}`,
+  `{{^leer}}…{{/leer}}`, `{{> teil}}`); Zeilen, deren Platzhalter alle
+  leer sind, fallen samt Beschriftung weg.
+- *Kaskade*: `<Quelle>/Templates/analysis/` → `<Quelle>/Resources/Templates/analysis/`
+  → Werkzeug. Eine Klasse überschreibt eine ganze Vorlage oder einen
+  einzelnen Teil durch eine gleichnamige Datei.
+- Goldene Muster unter `samples/` (Tibetan, Sanskrit, Bilingual,
+  Bilingual-Tibetan, Commentary) sichern das Layout in Tests.
+
+** Aufbau einer Satzdatei (drei Oberabschnitte, seit 18.11.)
+
+- `* Text`: nur das Original — Uchen über Wylie bzw. Devanāgarī über
+  IAST, beim Paar beide Sprachen; bei einem Sanskrit-Vers die
+  Rezitation mit Pausen und die Silbentabelle; erste Zeile „Ort im
+  Ganzen“ aus der Gliederung; am Ende die vorgeschlagene Übersetzung.
+- `* Philology`: je Segment ⟦N⟧ die *Glossentabelle* (Wortzeile fett,
+  Gitter grau; Sanskrit: Übersicht Wort · Bedeutung · Form, darunter die
+  *Wortbildung* Präfix + √Wurzel + Suffix und die Bedeutungen der
+  Glieder, Komposita aufgelöst), „→“ die Übersetzung des Segments,
+  „Discuss:“-Zeilen nur wo der Vergleich einen Punkt hat; danach
+  Entscheidungen, die Übersetzung in der zweiten Sprache, *Grammar*;
+  `** Concepts` (verlinkt in den Zettelkasten), `** Translations
+  compared` (Vergleich je Bedeutungseinheit: Übersicht mit Farbtabelle,
+  „Für die Klasse“, die Stellen im Einzelnen, Vorschlag,
+  Berichtigungen, *** Ambiguities, *** Second opinion / Review);
+  `** Segment N` eingeklappt (Referenzübersetzungen mit markierten
+  Bedeutungsverschiebungen, Struktur, Note; Sanskrit: Sandhi, Formen,
+  Komposita); `** Word Analysis` eingeklappt.
+- `* Worum es geht`: deutsch, in sieben Teilen (was der Satz erklärt,
+  Gedankengang, Kniff, Fragen für die Diskussion …); erzeugter Text ist
+  per `:GENERATED_HASH:` markiert, Handtext bleibt bei jedem Neubau.
+- `* Further Reading` (Vorträge aus `#+CAT_LECTURES`, im Satz-PDF nur
+  die zitierten Absätze), `* Working Translation`, `* My Notes`,
+  `* Footnotes` — Benutzerabschnitte, die jeden Neubau überleben; ebenso
+  fremde Abschnitte erster Ebene wie `* Handout`.
+- Sanskrit zusätzlich: Padapāṭha in Pausaform fett über der Tabelle,
+  Zeile „Prüfen:“ mit der Zeichenprüfung; Vers-Zitate in Prosa werden
+  erkannt.
+- Zweisprachig zusätzlich: `** Tibetan` / `** Sanskrit` mit
+  „Differences“, `** Tibetan rendering`, `** Commentary / Bhāṣya` mit
+  Übersetzung und Hint; Segmentüberschriften nennen das Gegenstück
+  („Segment 17 · Tib. 40–44“).
+
+** Was C-c u A anlegt — ohne KI
+
+Schrift und Umschrift, Wörterbuch-Glossentabellen (Steinert, Rangjung
+Yeshe, Resources-Wortliste der Klasse mit ★, Thesaurus), Metrum und
+Pausen bei Sanskrit-Versen, die Referenzübersetzungen auf Satzebene
+(`#+TIBETAN_SECTION_REFS`, `#+TIBETAN_SENTENCE_REFS`: Lopez, W&M,
+Dyczkowski, Lindtner, Thurman, Rahula …). Funktioniert auf jeder Ebene
+der Quelle (Section / § / Satz / Segment: der org-Subtree an Punkt).
+
+** Was C-c u G holt — ein Abruf je Satz
+
+- *Ein JSON-Abruf* liefert alles, was die Vorlage zeigt: je Segment die
+  Wörter mit Glosse und Funktion, Anteil an Übersetzung und Referenzen
+  (Bedeutungsverschiebungen fett), Struktur, Note, Konzepte, Wortbildung
+  (`members`/`layers`); je Satz Grammatik, Übersetzung, Vergleich,
+  Mehrdeutigkeiten, „Worum es geht“. Reihenfolge: erst die Segmente,
+  dann der ganze Satz. Antwortlimit 32 000 Token; eine fehlende Klammer
+  im JSON wird ergänzt.
+- Der Abruf bekommt mit: Kontext des Dokuments, Ort im Ganzen mit
+  Nachbarzeilen (Gliederung), Vers-Referenzen, Zettel-Wortbildungen,
+  die Prüfliste (Sanskrit), die bisherige geprüfte Fassung als
+  Referenz.
+- Dazu automatisch: *DharmaMitra*-Übersetzung, ein kleiner
+  *Zuordnungs-Abruf* für nachträglich ergänzte Vergleichsübersetzungen,
+  beim Paar der tibetische Abruf nach dem Sanskrit-Abruf (Claude ordnet
+  die tibetischen Segmente zu), beim Vers Kommentardokumente,
+  *Überblick* (nur wenn es etwas zu beachten gibt), *zweite Meinung*
+  (wenn Mehrdeutigkeiten genannt sind), *Lesedossier*, *Belege* in die
+  Zettel, *PDF + Upload*.
+- `C-u C-c u G` erzwingt den Neuabruf; geprüfte Dateien werden nie ohne
+  ausdrückliches Wort neu abgerufen.
+- *Statuspuffer* `*Buddhist CAT*`: je Lauf ein Block, je Satz eine Zeile
+  mit Datei, DharmaMitra, Claude, Zuordnung, PDF, Upload.
+
+** Schutz und Pflege
+
+- *Geprüfte Satzdateien*: `#+CAT_REVIEWED` / `#+CAT_WRITTEN`
+  (M-x bcat-sentence-mark-reviewed), Kopie in `.reviewed/`;
+  *Abweichungen* der aktuellen Fassung von der geprüften (C-c u d).
+- *Neu setzen ohne Abruf* (C-c u L): die Felder werden aus der Datei
+  selbst zurückgelesen (alte und neue Ordnung) und aus der Vorlage neu
+  gerendert — Layout-Änderungen kosten keinen Abruf; setzt auch alte
+  Kommentardokumente um.
+- Handtexte sind generiert-bis-angefasst (`:GENERATED_HASH:`); von Hand
+  bearbeitete Gliederungen und Überblicke werden nie überschrieben,
+  neue Entwürfe kommen daneben.
+- Alte Renderer fassen Vorlagen-Dateien nicht an
+  (`bcat-sentence-file-p`-Weichen).
+
+* 3. Mehrere Quellen zu einer Stelle
+
+- *Paar* Sanskrit ↔ Tibetisch: ein C-c u G baut beide Satzdateien, jede
+  verlinkt die andere; *C-c u J* springt zum Gegenstück (Datei → Partner
+  am Segment, Quelle → andere Quelle).
+- *Kommentar* je Vers (`#+CAT_TEMPLATE: commentary`): Sthiramati, das
+  Bhāṣya der tibetischen Quelle, Phywa pa als eigene Dokumente in drei
+  Teilen mit eigenen PDFs („MSA XI.15 Bhāṣya“, „MSA XI.15–16 Phywa
+  pa“); *Lemma-Erkennung* ohne KI (welche Pāda ein Kommentarsatz
+  zitiert, wie gelesen); Sections ohne eigenen Kommentar gehören zur
+  vorigen; *C-c u K* springt Vers ↔ Kommentar.
+- *Lesedossier* (C-c u V, auch nach C-c u G): je Vers die Schichten
+  untereinander — Text, Bhāṣya, Kommentar Satz für Satz („N · Folio“,
+  Versworte fett, Übersetzung, Lemma) — aus den vorhandenen Dateien,
+  ohne Abruf; „Meine Notizen“ überstehen den Neubau; auch für
+  AS-Grundsatz + Bhāṣya-Satz.
+- *Überblick* (C-c u Q, bei C-c u G nur wenn nötig): liest quer über
+  alle Schichten — was jede aus der Stelle macht, was sich verschiebt,
+  wo die eine Sprache zulässt, was die andere nicht, worauf jeder
+  Übersetzer oder Vortragende achtet; Antwort wird aufbewahrt und ohne
+  Abruf neu gesetzt, solange das Material gleich bleibt; eigenes PDF.
+- *Sanskrit–Tibetisch-Vergleich* je Satz (Zusätze, Auslassungen, andere
+  Konstruktion, anderer Terminus) und *Übersetzungs-Diskussion* gegen
+  die Referenzübersetzungen (Einschätzung, markierte Passagen ⟨N⟩,
+  nummerierte Seminarpunkte; C-c u c) — beides im Kaskaden-Pfad.
+- *Synopse-Vorspann* im Handout (Siglen, Skt|Tib-Tabelle, Kommentar mit
+  Versworten fett / Bhāṣya unterstrichen) über `#+TIBETAN_SYNOPSIS`.
+
+* 4. KI-Anbindung
+
+- *Modelle*: Abrufe mit Claude Opus 5.5 (`bcat-model`), zweite Meinung
+  mit Fable 5.2 (`bcat-second-opinion-model`), über gptel mit eigenem
+  API-Schlüssel aus `~/.authinfo` (nicht das Max-Abo).
+- *Zweite Meinung, blind* (seit 27.11.): die Analyse nennt jede Stelle,
+  an der das Original mehr als eine grammatische Lesung zulässt
+  (*** Ambiguities); Fable bekommt nur Original, Kontext, Ort im
+  Ganzen, Referenzen und die Lesungen als Formen — ohne Opus’ Wahl —
+  und antwortet mit Nummer und Bedeutung; das Werkzeug vermerkt, ob die
+  Analyse dieselbe Wahl traf. *C-c u Z* = Durchsicht der ganzen Analyse
+  (höchstens fünf Punkte), *C-u C-c u Z* = blind zu den genannten
+  Stellen; das PDF wartet auf die Antwort.
+- *Prüfliste Sanskrit*: 23 Regeln (Padapāṭha in Pausaform, keine
+  erfundenen Sandhi, √jan-Kausativ, keine Pseudowurzeln,
+  Vṛddhi-Abstrakta, Partizipien, Kongruenz, pratīka + iti, Vigraha des
+  Kommentators, -in ist kein Bahuvrīhi, Bezug von tat/asau …) in
+  jedem Sanskrit-Abruf; pro Kurs ersetzbar.
+- *Sanskrit-Grammatikhinweise* im Prompt (z. B. Imperativ 3. sg. auf
+  -tāt), Vers-Referenzen und Dokumentkontext (`#+TIBETAN_CLAUDE_CONTEXT`).
+- *Warteschlange* für alle Abrufe: Nebenläufigkeit (Standard 3), Retry
+  mit Backoff bei HTTP 429, Fehlerstubs in der Datei, Status und Abbruch
+  per Menü; *Prompt-Caching* (System-Prompt je Dokument konstant).
+- *DharmaMitra* (dharmamitra.org): Übersetzung Tibetisch und Sanskrit
+  (Ziel en/de/IAST), Korpussuche, Wörterbuch-Fallback mit Negativ-Cache;
+  TLS-Prüfung erzwungen; DharmaMitra gilt als Vergleich, nicht als
+  Referenz.
+- *Mitra* (Gemma-2-Mitra-E) lokal über Ollama, HuggingFace oder eigenen
+  Server (C-c u m / M).
+- *Grounding*: Wortbedeutungen im Prompt kommen aus den attestierten
+  Glossen (Wörterbuch, Resources, Zettel); erfundene Bedeutungen für
+  gelistete Wörter sind untersagt. Antworten werden vor dem Einfügen
+  bereinigt (keine Überschriften- oder Drawer-Injektion).
+- *Policy*: KI nur auf Abruf; gefüllte Abschnitte werden nur auf
+  ausdrücklichen Wunsch erneuert (Batch `:missing-only` schont
+  Vorhandenes).
+
+* 5. Lexik und Grammatik (regelbasiert)
+
+- *Wörterbücher*: Steinert-Sammlung als SQLite (~60 Glossare, u. a.
+  Mahāvyutpatti, Hopkins 1992/2015, Negi, 84000, Lokesh Chandra, Berzin,
+  Dan Martin, Ives Waldo) mit Sanskrit-Äquivalenten, Rangjung Yeshe
+  (gebündelt, 162 732 Einträge), Hopkins-Auszug, Madhyamaka-Glossar,
+  Komposita (2,9 MB) und Eigennamen als JSON; Resources-Wortliste je
+  Dokument (★, immer zuerst), Thesaurus-Zettel (Rang 1); Rangfolge
+  einstellbar (`#+TIBETAN_DICT_PRIORITY`); Mehrquellen-Rendering mit
+  Deduplizierung, Erstbedeutung klammerbewusst, Beispielsätze keine
+  Glossen; steinert:-Links in den Tabellen.
+- *Verben* nach Hill 2010: Stämme (Präsens/Vergangenheit/Futur/Imperativ
+  indiziert), Transitivität, Kasusrahmen, „ATTESTED: Form — Stamm“;
+  Nominalisierer und Partikel-Homographe werden nicht als Verben
+  gewertet.
+- *Partikeln* nach Bialek 2022 mit §-Verweisen des Lehrbuchs und auf
+  das eigene Portfolio (Zettel, Textbaustein eingeblendet):
+  Kasus (ERG/GEN/DAT/LOC/TERM/ABL/COM), Konverben, Nominalisierer,
+  Imperativ, Topik; Partikel-Skelett mit Ø-Markierung.
+- *Satzstruktur* (Runde 2): Klausel-Segmentierung an Konverb /
+  Finalpartikel / Verbende, NP-Chunking mit Kasus, Argumentstruktur
+  (SUBJECT / DIRECT OBJECT / Oblique) aus den Kasusrahmen; verb-erste
+  Satzbäume; Mehrwort-Einheiten und Eigennamen (Parser mit Verb-Schwanz-
+  und Partikel-Schwanz-Schutz).
+- *Wylie* (EWTS, Stacks wie རྔ, subjoined ha), Devanāgarī → IAST.
+- *Sanskrit-Metrik*: Skansion (guru/laghu), Erkennung von 21 Sama-Metren,
+  Upajāti, Puṣpitāgrā, Vaitālīya/Aupacchandasika, Śloka, Āryā-Familie;
+  Pausen ` ¦ ` (yati) und ` | ` (Pāda-Ende); Tantrāloka 1: 344 von 348
+  Versen erkannt.
+- *Tibetische Versphilologie*: 7-Silben-Metrum, metrische Füller,
+  Silbenzählung; *Textklassifikation* (classical, madhyamaka-verse,
+  kagyu-verse, tantra) und Kontextglossare (madhyamaka, yogācāra,
+  abhidharma, vinaya).
+- *Zielsprache je Dokument* (`#+TIBETAN_TARGET_LANG: de|en`): Glossen
+  zweisprachig „DE // EN“, die Ausgabe zeigt die gewählte Hälfte,
+  Wörterbuch behält beide.
+
+* 6. Zettelkasten und Thesaurus
+
+- *Hervorhebung*: jedes Wort mit Zettel in Quelle und Satzdateien
+  unterstrichen und verlinkt (Index `skos_index.py`,
+  `~/.cache/buddhist-studies/zettel-index.json`); RET öffnet den Zettel
+  in der Research-Instanz (emacsclient, Server `research-emacs`),
+  C-c u z Z öffnet oder legt den Zettel zum Wort am Punkt an;
+  C-c u z h / H.
+- *Concept Notes ↔ Zettel*: Begriffe der Konzept-Notizen werden zu
+  `denote:`-Links; *Belege* wandern als markierte Zeile unter
+  „Belegstellen“ in jeden verlinkten Zettel (nach C-c u G, auf Zuruf
+  C-c u z b); Handzeilen gewinnen, nichts wird gedoppelt.
+- *Wortbildung aus dem Zettel* (`:ETYMOLOGY:`) als Vorgabe im Abruf,
+  Abfrage am Wort (C-c u z w).
+- *Thesaurus* (eigenes Glossar, Rang 1 vor allen Wörterbüchern): Zettel
+  bearbeiten / anlegen am Punkt (C-c u z e / n), Index neu laden,
+  Initialisierung aus dem Kramer-Glossar (342 Zettel), Konsistenz-Audit
+  eines Ordners, Lückenbericht für die Zielsprache (C-c u z g),
+  Neuanalyse nur der von einem Zettel betroffenen Segmente (C-c u z R),
+  Auto-Zettel für buddhistische Begriffe, Rückverweise pflegen / GC.
+
+* 7. Ausgabe: PDF und reMarkable (bcat-export, C-c u H)
+
+- *Ein PDF je Satzdatei* über LuaLaTeX, Papierformat 180 × 240 mm
+  (Paper Pro), 10 pt, schmale Ränder, Kopfzeile „Ordner · Werk · Satz N
+  · Vers“ mit Seitenzahl; Fonts Noto Serif Tibetan / Noto Sans
+  Devanagari; Farben: Glossen blau, Original rot, Übersetzung grün;
+  Tabellen linksbündig in natürlicher Breite, breite Tabellen
+  gebändert; ⟦N⟧ über STIX Two Math; steinert:-Links geschützt.
+- *Ein Dokument mit Sprungmarken* (Reading-Seite → Segmente →
+  Grammatik → Konzepte → Diskussion → Notizen), *geteilt* in Lese-PDF
+  (ab Reading) und „condensed“ („Worum es geht“; bei Versen mit
+  Kommentaren ein condensed je Vers); Kommentardokumente, Überblick und
+  Vorträge als eigene PDFs; Seitenumbrüche für Notizen.
+- *Upload mit rmapi*: Ordner wie im Finder unter `Reading/…`, eigener
+  Ordner je Vers, wo es Kommentardokumente gibt, Namen ohne Datum,
+  alte Fassung ins `Archiv`, Drosselung (Datei für Datei), abschaltbar
+  (`bcat-export-upload`); C-c u G endet mit dem Export, von Hand nach
+  eigenen Zusätzen.
+- Weitere Ausgaben: *Lese-Handout* (Wylie + Uchen, Übersetzung,
+  Vokabular ★ zuerst, gefilterte Grammatik; für Quellen ohne Vorlage),
+  *Diskussionspapier* fürs reMarkable (A5, Konzepte + Vergleich +
+  Diskussion; C-c u D), *Übersetzungsdokument* und *§-Ansicht* aus
+  den Working Translations (Masterarbeit; Referenzübersetzungen
+  copyright-gesperrt), *Gesamtdokument* aller Segmentdateien
+  (C-c u C), Workspace-PDF (C-c s p), beliebiger org-Puffer → PDF
+  (C-c e p).
+
+* 8. Lesen und Navigieren in Emacs
+
+- *bcat-faces-mode* in jeder Vorlagen-Datei: Wortzeile fett in
+  Textfarbe, Gitter grau, die Spalte unter dem Cursor hervorgehoben,
+  erklärende Zeilen (Wortbildung, Teile, Form) blau; Uchen-Zeile mit
+  abgestimmtem Fontset und Zeilenhöhe.
+- *Eingeklappt*: `** Segment N` und `** Word Analysis` öffnen gefaltet
+  (eine Zeile je Segment im Reading); Klassenansicht faltet
+  Referenzabschnitte (C-c u f).
+- *Navigation*: zur Quelle (C-c u j), nächster/voriger Satz
+  (C-c u n / p), Gegenstück in der anderen Sprache (C-c u J), Vers ↔
+  Kommentar (C-c u K), Kopfzeilen-Links (`#+CAT_PARALLEL`, `#+CAT_VERSE`)
+  mit C-c C-o; Leiste in den Reading-Dokumenten (`#+CAT_NAVBAR`).
+- *Darstellung*: Textgröße (C-c u + / − / =), Anzeige-Modus für
+  vorbereitete Dokumente, Partikel-Markup mit versteckten Delimitern,
+  Rollen- und Verb-Faces in der Satzstruktur, Headword-Face im
+  Vokabular.
+- *Menü* „Tibetan“ mit allen Befehlen; `M-x tibetan-cat-setup` zeigt
+  die Belegung.
+
+* 9. Steuerung je Dokument (Kopfzeilen)
+
+| Kopfzeile                             | Wirkung                                                   |
+|---------------------------------------+-----------------------------------------------------------|
+| #+CAT_TEMPLATE                        | tibetan / sanskrit / bilingual / bilingual-tibetan / commentary |
+| #+CAT_PARALLEL, #+CAT_COMMENTS_ON, #+CAT_COMMENTARY, #+CAT_VERSE | Partnerquelle, kommentierte Quelle, Kommentar, Versdateien |
+| #+CAT_OUTLINE                         | Gliederungsdatei (sonst Gliederung-<Quelle>.org)          |
+| #+CAT_LECTURES                        | Vorträge für Further Reading                              |
+| #+CAT_REVIEWED / #+CAT_WRITTEN / #+CAT_REVIEWED_BEFORE | Schutz geprüfter Satzdateien                   |
+| #+CAT_SECOND_LANGUAGE, #+CAT_SHORT, #+CAT_HANDOUTS, #+CAT_NAVBAR | zweite Sprache, Kurzname, Handout-Ordner, Leiste |
+| #+SOURCE_LANG (bo/sa), #+SOURCE_MODE  | Sprache; parallel-sanskrit (alter Segmentpfad)            |
+| #+TIBETAN_LAYOUT: cascade             | Satz als einziges Artefakt, Segmente darin                |
+| #+TIBETAN_TARGET_LANG                 | de / en                                                   |
+| #+TIBETAN_TEXT_TYPE, #+TIBETAN_CONTEXT, #+TIBETAN_AUTHOR, #+TIBETAN_CLAUDE_CONTEXT | Genre, Kontextglossar, Autor, Promptkontext |
+| #+TIBETAN_SECTION_REFS, #+TIBETAN_SENTENCE_REFS | Referenzübersetzungen je Section / Vers          |
+| #+TIBETAN_PARALLEL_SOURCE             | Sanskrit-Kaskade für den Vergleich                        |
+| #+TIBETAN_SYNOPSIS/COMMENTARY/SIGLA/SIGLUM | Synopse-Vorspann im Handout                          |
+| #+TIBETAN_VOCAB_FILE, #+TIBETAN_DICT_PRIORITY | Wortliste, Wörterbuch-Rangfolge                   |
+| #+TIBETAN_CLASS_MODE, #+TIBETAN_SENTENCE_DETAIL | grammar / reading; compressed / detailed        |
+| #+TIBETAN_DEFER_MT                    | Portfolio-Modus: KI-Übersetzung zurückhalten              |
+| #+DM_SANSKRIT_SOURCE, #+DM_TIBETAN_SOURCE | DharmaMitra-Korpora für die Neuausrichtung            |
+
+Offen (§5.73): `#+CAT_*` soll die `#+TIBETAN_*`-Namen ablösen; beide
+werden noch nicht überall gleichwertig gelesen.
+
+* 10. Ältere Arbeitsweisen (im Code, in den Reading-Klassen abgelöst)
+
+- *Segment-Dateien* `seg-NNN-<Quelle>.org` (C-c u A auf Quellen ohne
+  Vorlage): Wylie, Interlinear-Glosse, Claude-Vokabular, Übersetzung,
+  DharmaMitra, Concept Notes, Grammatik mit Partikeln, Satzstruktur,
+  Verbklassifikation, Provided Translations, Detailed Dictionary;
+  *Satz-Dateien* `sent-NNN` komprimiert für die Klasse; *Absatz-Dateien*
+  `par-NNN`; Dateinamen mit Quellen-Suffix gegen Kollisionen.
+- *Batch*: ganzes Dokument analysieren (C-c u B), Ordner neu analysieren
+  mit Erhalt von Claude-Inhalten (C-c u r), offene Platzhalter füllen
+  (C-c u F), Satz-Ordner (C-c s r); Migrationshelfer für Suffixe und
+  Layouts.
+- *Kaskaden-Layout* (`#+TIBETAN_LAYOUT: cascade`): Satz als einziges
+  Artefakt, Shad-Einheiten als Teilsegmente, Satzabruf deterministisch
+  auf Segmente verteilt; Reading-View, Gloss Tables, Discussion,
+  Sanskrit Comparison, Word Formation, Metre, Handout, Diskussionspapier
+  bauen darauf — die Vorlagen-Satzdateien lösen diesen Pfad ab, Sanskrit
+  nutzt noch Teile davon.
+- *Parallel-Sanskrit-Modus* der Segmentdateien (drei Abrufe: Tibetisch,
+  Sanskrit, Synthese mit „Sanskrit-Tibetan Comparison“) und
+  *DharmaMitra-Neuausrichtung* der Sanskrit-Siblings (C-c u z d / D).
+- *Klassenansicht am Bildschirm* (C-c u i / I, Auto-Modus C-c u E),
+  *Satz-Workspace* (C-c s w), *Kompositum-/Versanalyse* (C-c v A / R /
+  v), *regelbasierter Übersetzungsvorschlag* aus Kasusrahmen (C-c u t /
+  T), *Synopse im Handout*, *Phonetik* (THL, 2026-09 entfernt).
+
+* 11. Qualitätssicherung, Erweiterbarkeit, Lizenz
+
+- Zwei Testsuiten: ERT (`make test-quick`, 3069 Tests in 99 Dateien)
+  und BDD-Specs (`make test-bdd`, 251); `make test` = beide, netzfrei,
+  externe Dienste gestubbt; `make compile` warnungsfrei; Arbeitsregel:
+  Test vor Code, ein Commit je Änderung, Begründung in der
+  Commit-Nachricht.
+- Generierte Doku: `REFERENCE.org` (alle Funktionen/Variablen, 2 800
+  Einträge), `make docs` (BDD-Auszug FEATURES.md, Test- und
+  Funktionsübersicht als HTML), Design-Dokumente unter `docs/`,
+  `CLAUDE.md` als Handoff (§5.1–§5.74, Chronik mit Begründungen).
+- Erweiterbar ohne Code: Vorlagen je Klasse (Kaskade), Prüfliste je
+  Kurs, Resources-Wortlisten je Dokument, Kopfzeilen, 125
+  defcustoms (Modelle, Fonts, Farben, Papier, Upload, Nebenläufigkeit,
+  Tabellenbreiten).
+- Datenschutz / Sicherheit: TLS-Prüfung bei allen Abrufen, API-Schlüssel
+  in authinfo, Referenzübersetzungen verlassen die Vergleichsdokumente
+  nicht (Copyright-Lock, testverriegelt), Abschnitte und Drawer gegen
+  Injektion aus KI-Antworten geschützt.
+- Lizenz GPL-3.0; Steinert-Datenbank optional, Rechte bei den
+  Kompilatoren (NOTICE-steinert.md); Installation per straight.el,
+  `install.sh` oder `make install`; alter Feature-Name `tibetan-cat`
+  lädt weiter.
+
+* 12. Offene Punkte und Auffälligkeiten (Stand 30.11.)
+
+- Philologie-Teil weiter gliedern; Kompositum-Auflösung straffen.
+- Sthiramati/MSA IX noch in alter Ordnung (C-c u L setzt um — auf Wort).
+- C-c u K / J von einer ⟦N⟧-Zeile unter * Commentary / * Tibetan aus
+  noch nicht über die Marke, nur über `** Segment N`.
+- Aufbewahrte Antworten ohne neuen Abruf einspielen: Befehl bei Bedarf.
+- Alter Handout-, Synopse-, Diskussionspapier- und Satzdatei-Pfad erst
+  entfernen, wenn Sanskrit-Quellen sie nicht mehr brauchen.
+- `#+CAT_*` neben `#+TIBETAN_*` lesen (§5.73-Restschritt).
+- Devanāgarī-Zeilen der Rezitation 22 px statt 19 (Fontset wie Uchen).
+- *Tastenkonflikt C-c u Z, 30.11. gefunden und behoben*: `buddhist-cat.el`
+  setzte die Taste nach dem Laden der Keybindings erneut auf das
+  Zettel-Öffnen am Wort und überschrieb damit „Fable fragen“ (27.11.).
+  Jetzt: `C-c u Z` = `bcat-second-opinion`, der Zettel-Sprung liegt auf
+  `C-c u z Z` (Zettelkasten-Präfix); Regressionstests in
+  `test/buddhist-cat-test.el` prüfen die effektive Belegung nach dem
+  vollen Laden. Das Label in `~/.emacs.d/config/init-menus.el` ist
+  angepasst.
+- README.md beschreibt noch den Stand von Anfang 2025 (Keybindings,
+  Architektur, Glossare); FEATURES.md ist der BDD-Auszug vom 7.12.2025.
+
+* Anhang: Tastenbelegung auf einen Blick
+
+| Taste        | Befehl                                             | Taste        | Befehl                                        |
+|--------------+----------------------------------------------------+--------------+-----------------------------------------------|
+| C-c u A      | Satzdatei/Analyse anlegen oder öffnen (ohne KI)    | C-c u G      | Abruf (Claude + DharmaMitra + alles danach)   |
+| C-c u H      | PDF + reMarkable                                   | C-c u L      | Neu setzen ohne Abruf                         |
+| C-c u J      | Gegenstück in der anderen Sprache                  | C-c u K      | Vers ↔ Kommentar                              |
+| C-c u V      | Lesedossier                                        | C-c u Q      | Überblick über die Quellen                    |
+| C-c u S      | Gliederung entwerfen                               | C-c u Z      | Fable fragen (Durchsicht; C-u: blind)         |
+| C-c u d      | Abweichungen von der geprüften Fassung             | C-c u c      | Übersetzungs-Diskussion neu                   |
+| C-c u j/n/p  | Quelle / nächster / voriger Satz                   | C-c u f      | Klassenansicht (Referenzen falten)            |
+| C-c u R / r  | Segment / Ordner neu analysieren                   | C-c u B / F  | Dokument analysieren / Platzhalter füllen     |
+| C-c u C      | Gesamtdokument                                     | C-c u D      | Diskussionspapier (reMarkable)                |
+| C-c u O / U  | Analyse-Dateien reorganisieren / Vorschau          | C-c u i/I/E  | Klassenansicht am Bildschirm / Auto           |
+| C-c u t/T/g  | regelbasierte Übersetzung                          | C-c u m / M  | Mitra übersetzen / Status                     |
+| C-c u + − =  | Textgröße                                          | C-c u v      | Glossare neu laden                            |
+| C-c u z e/n  | Thesaurus-Zettel bearbeiten / anlegen              | C-c u z h/H  | Zettel-Hervorhebung / Index neu               |
+| C-c u z b    | Belege in die Zettel                               | C-c u z w / Z| Wortbildung am Wort / Zettel zum Wort öffnen  |
+| C-c u z g/a/R| Lückenbericht / Audit / betroffene Segmente        | C-c u z L/P  | Zielsprache / Parallel-Sanskrit               |
+| C-c u z d/D  | DharmaMitra-Neuausrichtung Segment / Dokument      | C-c u z i/B/M/U/G | Kramer-Init / Auto-Zettel / Migration / Backlinks / GC |
+| C-c s A/R/r  | Satzanalyse öffnen / neu / Ordner                  | C-c s S/s/m  | Satzstruktur / Grenzen / Satzanfang           |
+| C-c s Z/X/U/N| Neusegmentierung (Lauf / Archiv / Reset / anlegen) | C-c s w / p  | Satz-Workspace / als PDF                      |
+| C-c v A/R/v  | Kompositum-/Versanalyse                            | C-c e p      | org-Puffer → PDF                              |
+| C-c o d / D  | Dokument-Assistent / KI-Metadaten übernehmen       | C-c o o      | OCR-/Format-Assistent                         |
+| C-c o r/w/a/i| OCR: PDF/Bild, Ablauf, App, Import                 | C-c o v / c  | OCR validieren / KI-Korrektur                 |
+| C-c o f/V/p  | Formatieren / Vers / Pecha                         | C-c o y / Y  | Wylie-Import / nur prüfen                     |
+| C-c o k      | Sanskrit-Quelle importieren                        |              |                                               |

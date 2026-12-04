@@ -7,7 +7,7 @@ work on **Buddhist CAT** (`~/buddhist-cat`, GitHub
 Computer-Assisted Translation (CAT) system for Classical Tibetan and
 Sanskrit. Read it in full before editing. Symbols keep their
 `tibetan-' prefix until their module is rebuilt; new and rebuilt
-modules use `bcat-' (§5.73). Last updated 2026-11-22 (§5.74, Nachträge 18.11.:
+modules use `bcat-' (§5.73). Last updated 2026-11-30 (§5.74, Nachträge 18.11.:
 Wortbildung zurück am Segment — Bedeutungen der Glieder und Auflösung des
 Kompositums (Prompt-Felder `members'/`layers'), drei PDF-Fehler; nachmittags
 IN DIE TABELLE DES SEGMENTS: die Teile unter den Wörtern, eine Zeile je Glied,
@@ -45,7 +45,9 @@ beachten gibt, C-c u Q auf Zuruf; erster Abruf XI.15, noch nicht auf dem
 Gerät; UNTERORDNER JE VERS auf dem reMarkable, wo es Kommentar-Dokumente
 gibt (MSA XI verschoben); SEIT 27.11. OPUS 5.5 ALS MODELL DER ABRUFE (`bcat-model'),
 MEHRDEUTIGKEITEN IM PROMPT UND ZWEITE MEINUNG VON FABLE, BLIND — C-c u Z
-DURCHSICHT DER ANALYSE;
+DURCHSICHT DER ANALYSE; 30.11.: TASTENKONFLIKT C-c u Z BEHOBEN (die Hülle
+überschrieb „Fable fragen“ mit dem Zettel-Sprung; der liegt jetzt auf
+C-c u z Z), FEATURES.org als Feature-Liste des Werkzeugs;
 offen: Philologie-Teil weiter gliedern, Kompositum-Auflösung straffen).
 Before that 2026-10-28 (§5.74: SATZDATEIEN
 NACH VORLAGE — Reading-Klassen, Tibetisch: `#+CAT_TEMPLATE: tibetan' im
@@ -6389,12 +6391,27 @@ Abruf umsetzen — XI gleich, IX erst auf sein Wort).
     unterscheiden die Lesungen ganz (`bcat-second-opinion--shown');
     Feld sense = Fables eigene Glosse, im Block statt Opus'.  Noch kein
     Abruf damit.
+  · TASTE C-c u Z (30.11., beim Schreiben von FEATURES.org gefunden;
+    Carsten: „Z = Fable“): buddhist-cat.el setzte `C-c u Z' NACH dem
+    Laden von tibetan-keybindings.el noch einmal auf den Zettel-Sprung
+    (`tibetan-cat-open-zettel-for-word-at-point', 2026-04) — die spätere
+    Belegung gewann, nach (require 'buddhist-cat) lag „Fable fragen“ nur
+    im Menü und unter M-x.  Jetzt: die Zeile in der Hülle weg, der
+    Zettel-Sprung in config/tibetan-keybindings.el als `C-c u z Z'
+    (Zettelkasten-Präfix neben h/H/b/w); Label in
+    ~/.emacs.d/config/init-menus.el angepasst.  Zwei Tests in
+    test/buddhist-cat-test.el prüfen die EFFEKTIVE Belegung nach dem
+    vollen Laden (tibetan-keybindings-test.el lädt nur das Modul und
+    sah den Fehler nicht).  FEATURES.org (neu, 30.11.): die
+    Feature-Liste des Werkzeugs aus Code, CLAUDE.md und Vorlagen —
+    neben FEATURES.md, dem BDD-Auszug von make docs-bdd.
 - OFFEN: landet ein Kommentar allein und deckt mehrere Verse, wird nur
   das Dossier des ersten neu exportiert (`bcat-dossier-export-files');
   Sanskrit-Bhāṣya nicht eigens analysiert; die geprüfte Fassung eines
   Kommentardokuments geht beim Abruf nicht mit in die Anfrage;
   DharmaMitra-Staffelung wie oben.
-  ERT 3033 / 3031 erwartet / 0 unerwartet / 2 übersprungen, BDD 251.
+  ERT 3069 / 3067 erwartet / 0 unerwartet / 2 übersprungen, BDD 251
+  (30.11., nach der Taste C-c u Z; 27.11.: ERT 3033).
 
 #### Offen
 
@@ -7061,8 +7078,8 @@ Instanz (shared-route), Fallback lokal.  Plan
   Name (die Analyse-Dateien tragen DIESELBEN Kopfzeilen) UND CAT-
   Kopfzeile.
 - **Tasten/Menü**: `C-c u z h` Toggle, `C-c u z H` Index neu bauen;
-  `C-c u Z` öffnet zuerst das markierte Wort (Homonyme →
-  completing-read über Titel).
+  `C-c u z Z` (bis 30.11. `C-c u Z`, s. §5.74) öffnet zuerst das
+  markierte Wort (Homonyme → completing-read über Titel).
 - **Lektion**: `string-trim` ist regex-basiert und überschreibt die
   Match-Daten — Positionen direkt nach `string-match` sichern.
 
