@@ -445,6 +445,12 @@ vergleich-ta1-1.org, `bcat-analysis--rating-colours')."
    "#+LATEX_HEADER: \\makeatletter\n"
    "#+LATEX_HEADER: \\newcounter{bcatrun}\\newdimen\\bcatrunmax\\newsavebox{\\bcattabbox}\\newif\\ifbcatinrun\n"
    "#+LATEX_HEADER: \\newcommand{\\bcatrunbegin}{\\stepcounter{bcatrun}\\global\\bcatrunmax=\\z@\\global\\bcatinruntrue}\n"
+   ;; 4.12. (MSA IX.64, p. 11: „Tibetan“ and „⟦495⟧ · Skt. 305“ alone at
+   ;; the foot of the page): no page break here — what follows stays with
+   ;; the line before it.  Before the first table of a segment under a
+   ;; mark (`bcat-export--table-runs'): mark, original and table go to
+   ;; the next page together, and the heading above the mark with them.
+   "#+LATEX_HEADER: \\newcommand{\\bcatkeep}{\\ifvmode\\nobreak\\fi}\n"
    "#+LATEX_HEADER: \\newcommand{\\bcatrunend}{\\ifbcatinrun\\immediate\\write\\@auxout{\\string\\global\\string\\@namedef{bcatrun@\\thebcatrun}{\\the\\bcatrunmax}}\\global\\bcatinrunfalse\\fi}\n"
    (concat "#+LATEX_HEADER: \\newenvironment{bcattable}{\\begin{lrbox}{\\bcattabbox}}{\\end{lrbox}\\dimen@=\\wd\\bcattabbox"
            "\\ifbcatinrun\\ifdim\\dimen@>\\bcatrunmax\\global\\bcatrunmax=\\dimen@\\fi"
@@ -960,8 +966,12 @@ segment stood in four sizes.  The run of a segment under a ⟦N⟧ mark
 reaches to the next mark or heading — the overview and, under its
 translation, the parts of its words (the heading Word Formation of the
 file does not end it); without marks (Tibetan, a first row in Uchen) it
-is the tables with only blank lines between.  For
-`org-export-before-processing-functions', after
+is the tables with only blank lines between.  The run under a mark
+begins with \\bcatkeep: no page break between the mark (its original,
+its check line) and the first table — 4.12., the handout of MSA IX.64:
+a mark stood alone at the foot of the page, its table on the next.
+Without a mark there is none: what stands before the table is the
+segment before.  For `org-export-before-processing-functions', after
 `bcat-export--marks-apart' — the file stays as it is."
   (save-excursion
     (goto-char (point-min))
@@ -1002,7 +1012,7 @@ is the tables with only blank lines between.  For
           (insert "#+LATEX: \\bcatrunend\n")
           (let ((after (point-marker)))
             (goto-char start)
-            (insert "#+LATEX: \\bcatrunbegin\n")
+            (insert (if marked "#+LATEX: \\bcatkeep\\bcatrunbegin\n" "#+LATEX: \\bcatrunbegin\n"))
             (goto-char after)
             (set-marker after nil)))))))
 

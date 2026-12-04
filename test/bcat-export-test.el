@@ -820,18 +820,21 @@ tables elsewhere (the comparison's overview) belong to none."
             "* Discussion\n| Nr. | Stelle |\n|-----+--------|\n|   1 | /a/    |\n")
     (bcat-export--table-runs)
     (should (equal (concat "* Segments\n⟦1⟧ · [[#grammar-1][Grammar]]\n@@latex:\\bcatorig{@@a b@@latex:}@@\n"
-                           "#+LATEX: \\bcatrunbegin\n"
+                           ;; 4.12.: under a mark the run begins with
+                           ;; \bcatkeep — the mark stays with its table
+                           "#+LATEX: \\bcatkeep\\bcatrunbegin\n"
                            "| a |\n| x |\n\n| b |\n| y |\n\n"
                            "@@latex:\\bcattrans{@@→ t@@latex:}@@\n\n"
                            "| b1 | b2 |\n|----+----|\n| p  | q  |\n"
                            "#+LATEX: \\bcatrunend\n\n"
                            "⟦2⟧\n\n"
-                           "#+LATEX: \\bcatrunbegin\n"
+                           "#+LATEX: \\bcatkeep\\bcatrunbegin\n"
                            "| c |\n| z |\n"
                            "#+LATEX: \\bcatrunend\n\n"
                            "* Discussion\n| Nr. | Stelle |\n|-----+--------|\n|   1 | /a/    |\n")
                    (buffer-string))))
-  ;; Tibetan without marks: the tables with an Uchen row are the run.
+  ;; Tibetan without marks: the tables with an Uchen row are the run —
+  ;; no \bcatkeep: what stands before it is the segment before.
   (with-temp-buffer
     (insert "* Text\n| ཆོས |\n| chos |\n\n| ཉིད |\n| nyid |\n\n→ t\n")
     (bcat-export--table-runs)
@@ -840,8 +843,54 @@ tables elsewhere (the comparison's overview) belong to none."
                    (buffer-string))))
   (let ((head (bcat-export--font-lines)))
     (should (string-match-p (regexp-quote "\\newcommand{\\bcatrunbegin}") head))
+    (should (string-match-p (regexp-quote "\\newcommand{\\bcatkeep}") head))
     (should (string-match-p (regexp-quote "\\newcommand{\\bcatrunend}") head))
     (should (string-match-p (regexp-quote "\\newenvironment{bcattable}") head))))
+
+(ert-deftest bcat-export-mark-stays-with-its-table-smoke ()
+  "Bug (4.12.2026, Carsten on the handout of MSA IX.64, p. 11): the
+heading „Tibetan“ and the mark „⟦495⟧ · Skt. 305“ stood alone at the foot
+of the page, the table of the segment on the next one.  LaTeX keeps a
+heading with the line after it, but a page may break between the mark
+and its table.  A real LuaLaTeX run (only where lualatex and pdftotext
+are installed): a mark with room for itself but not for its table goes
+to the next page with the table."
+  (skip-unless (and (executable-find "lualatex") (executable-find "pdftotext")))
+  (let* ((dir (make-temp-file "bcat-keep-" t))
+         (file (expand-file-name "keep.org" dir))
+         (bcat-export-upload nil)
+         (bcat-export-disclaimer nil)
+         (warning-minimum-level :emergency))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file
+              (insert "#+TITLE: Keep\n#+OPTIONS: toc:nil num:nil title:nil\n\n"
+                      "FIRSTLINE\n\n"
+                      ;; twelve lines left on the page: room for the mark,
+                      ;; none for a table of twenty rows
+                      "#+LATEX: \\vspace*{\\dimexpr\\textheight-13\\baselineskip\\relax}\n\n"
+                      ;; (the space is tied to the line after it: a
+                      ;; line of text between it and the mark)
+                      "SECONDLINE\n\n"
+                      "⟦7⟧ · MARKSEVEN\n\n"
+                      (mapconcat (lambda (i) (format "| alpha%d | beta%d |" i i))
+                                 (number-sequence 1 20) "\n")
+                      "\n")))
+          (let ((pdf (bcat-export-pdf file (bcat-export-head-lines "K" "W" 1 nil))))
+            (should (and pdf (file-exists-p pdf)))
+            (let ((page (lambda (n)
+                          (with-temp-buffer
+                            (call-process "pdftotext" nil t nil
+                                          "-f" (number-to-string n) "-l" (number-to-string n) pdf "-")
+                            (buffer-string)))))
+              (should (string-match-p "FIRSTLINE" (funcall page 1)))
+              (should (string-match-p "SECONDLINE" (funcall page 1)))
+              (should (string-match-p "alpha20" (funcall page 2)))
+              (should-not (string-match-p "MARKSEVEN" (funcall page 1)))
+              (should (string-match-p "MARKSEVEN" (funcall page 2))))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
 
 (ert-deftest bcat-export-file-smoke-one-table-size ()
   "Bug (18.11., Carsten, TĀ 1016): each table wider than the line was
