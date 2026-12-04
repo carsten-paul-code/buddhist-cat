@@ -1787,45 +1787,51 @@ Returns the password string or nil."
                         (cl-return (match-string 1))))
                   (error nil)))))
 
-(defun tibetan-analysis--ensure-gptel-ready ()
-  "Ensure gptel is configured with Anthropic backend and API key.
-Sets up the backend if claude-integration.el was not loaded.
-Reads the API key from ~/.authinfo or environment.
-Returns non-nil if gptel is ready to use."
-  (when (featurep 'gptel)
-    ;; Step 1: Ensure API key is set
-    (unless (and (boundp 'gptel-api-key)
-                 gptel-api-key
-                 (stringp gptel-api-key)
-                 (not (string-empty-p gptel-api-key)))
-      ;; Read directly from ~/.authinfo (most reliable)
-      (let ((key (tibetan-analysis--read-authinfo-key "api.anthropic.com")))
-        (when key
-          (setq gptel-api-key key)))
-      ;; Fallback: environment variable
-      (unless (and (boundp 'gptel-api-key) gptel-api-key)
-        (let ((env-key (getenv "ANTHROPIC_API_KEY")))
-          (when (and env-key (not (string-empty-p env-key)))
-            (setq gptel-api-key env-key)))))
+(defun tibetan-analysis--claude-backend-p (backend)
+  "Non-nil when BACKEND, a gptel backend, is Claude's — by its name or
+type as it prints (\"Claude\", gptel-anthropic)."
+  (and backend
+       (ignore-errors (string-match-p "Claude\\|Anthropic" (format "%s" backend)))
+       t))
 
-    ;; Step 2: Ensure Anthropic backend is configured
-    (when (and (boundp 'gptel-api-key)
-               gptel-api-key
-               (stringp gptel-api-key))
-      (unless (and (boundp 'gptel-backend)
-                   gptel-backend
-                   ;; Check name field for Anthropic/Claude
-                   (ignore-errors
-                     (string-match-p "Claude\\|Anthropic"
-                                     (format "%s" gptel-backend))))
-        ;; Configure Anthropic backend
-        (when (fboundp 'gptel-make-anthropic)
-          (setq gptel-backend (gptel-make-anthropic "Claude"
-                                :stream t
-                                :key gptel-api-key))
-          (unless (and (boundp 'gptel-model) gptel-model)
-            (setq gptel-model "claude-sonnet-4-20250514"))))
-      t)))
+(defun tibetan-analysis--ensure-gptel-ready ()
+  "Ensure gptel is configured with the Anthropic backend and its API key.
+Sets up the backend if claude-integration.el was not loaded.
+Reads the API key from ~/.authinfo or the environment.
+Returns non-nil ONLY when the backend is Claude's and has a key — a
+caller must not send otherwise.
+
+3.12.2026: in a batch Emacs (-Q, gptel on the load path but without the
+package's autoloads) `gptel-make-anthropic' was not defined — it comes
+with gptel-anthropic, which gptel does not load.  The backend stayed
+gptel's default, ChatGPT; the function had put the Anthropic key into
+`gptel-api-key' before it looked at the backend, and returned t.  Two
+requests went to api.openai.com with that key.  So: gptel-anthropic is
+loaded here; the key goes into `gptel-api-key' only once the backend is
+Claude's; where it cannot be made so, the key stays where it was read
+from and the function says no."
+  (when (featurep 'gptel)
+    (let ((key (or (and (boundp 'gptel-api-key)
+                        (stringp gptel-api-key)
+                        (not (string-empty-p gptel-api-key))
+                        gptel-api-key)
+                   ;; Read directly from ~/.authinfo (most reliable)
+                   (tibetan-analysis--read-authinfo-key "api.anthropic.com")
+                   ;; Fallback: environment variable
+                   (let ((env-key (getenv "ANTHROPIC_API_KEY")))
+                     (and env-key (not (string-empty-p env-key)) env-key)))))
+      (when (and (stringp key) (not (string-empty-p key)))
+        (unless (tibetan-analysis--claude-backend-p (and (boundp 'gptel-backend) gptel-backend))
+          (require 'gptel-anthropic nil t)
+          (when (fboundp 'gptel-make-anthropic)
+            (setq gptel-backend (gptel-make-anthropic "Claude"
+                                  :stream t
+                                  :key key))
+            (unless (and (boundp 'gptel-model) gptel-model)
+              (setq gptel-model "claude-sonnet-4-20250514"))))
+        (when (tibetan-analysis--claude-backend-p (and (boundp 'gptel-backend) gptel-backend))
+          (setq gptel-api-key key)
+          t)))))
 
 (defun tibetan-analysis--write-claude-failure-stub (analysis-file msg)
   "Write MSG into the *** Claude Translation section of ANALYSIS-FILE.

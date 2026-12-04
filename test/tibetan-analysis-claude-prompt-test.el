@@ -854,5 +854,80 @@ the only candidate."
       (when (file-directory-p tmp-dir)
         (delete-directory tmp-dir t)))))
 
+;; ----------------------------------------------------------------------------
+;; The backend of a request (3.12.2026)
+;; ----------------------------------------------------------------------------
+
+(defvar gptel-backend)
+(defvar gptel-api-key)
+(defvar gptel-model)
+
+(defmacro tibetan-analysis-test--with-gptel (&rest body)
+  "BODY with the feature gptel present, `gptel-backend' a backend that
+is not Claude's (gptel's default: ChatGPT), no key in `gptel-api-key',
+none in the environment, and \"sk-ant-test\" as the key of the authinfo
+file."
+  (declare (indent 0))
+  `(let ((added (not (featurep 'gptel)))
+         (gptel-backend 'chatgpt-default) (gptel-api-key nil) (gptel-model nil)
+         (process-environment (cons "ANTHROPIC_API_KEY" process-environment)))
+     (when added (provide 'gptel))
+     (unwind-protect
+         (cl-letf (((symbol-function 'tibetan-analysis--read-authinfo-key)
+                    (lambda (_host) "sk-ant-test")))
+           ,@body)
+       (when added (setq features (delq 'gptel features))))))
+
+(ert-deftest tibetan-analysis-ensure-gptel-ready-keeps-the-key-from-a-foreign-backend ()
+  "3.12.2026, a fetch from a batch Emacs (-Q, gptel on the load path but
+without the package's autoloads): `gptel-make-anthropic' was not
+defined, so the backend stayed gptel's default — ChatGPT —, the
+function had put the Anthropic key into `gptel-api-key' all the same and
+said „ready“; the two requests went to api.openai.com with that key.
+Where the backend is not Claude's and cannot be made so, the function
+is NOT ready and the key stays where it was read from."
+  (skip-unless (not (or (fboundp 'gptel-make-anthropic) (featurep 'gptel-anthropic))))
+  (tibetan-analysis-test--with-gptel
+    (let ((load-path nil))
+      (should-not (tibetan-analysis--ensure-gptel-ready))
+      (should-not gptel-api-key)
+      (should (eq 'chatgpt-default gptel-backend)))))
+
+(ert-deftest tibetan-analysis-ensure-gptel-ready-loads-the-anthropic-backend ()
+  "The Anthropic backend comes with gptel-anthropic, which gptel itself
+does not load: a session without the package's autoloads gets it by
+`require' — then the backend is Claude's, with the key."
+  (skip-unless (not (or (fboundp 'gptel-make-anthropic) (featurep 'gptel-anthropic))))
+  (let ((dir (make-temp-file "bcat-gptel" t)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "gptel-anthropic.el" dir)
+            (insert ";;; gptel-anthropic.el --- stand-in  -*- lexical-binding: t -*-\n"
+                    "(defun gptel-make-anthropic (name &rest args)\n"
+                    "  (list 'anthropic name (plist-get args :key)))\n"
+                    "(provide 'gptel-anthropic)\n"))
+          (tibetan-analysis-test--with-gptel
+            (let ((load-path (list dir)))
+              (should (tibetan-analysis--ensure-gptel-ready))
+              (should (equal '(anthropic "Claude" "sk-ant-test") gptel-backend))
+              (should (equal "sk-ant-test" gptel-api-key))
+              ;; a second call leaves it as it is
+              (should (tibetan-analysis--ensure-gptel-ready))
+              (should (equal '(anthropic "Claude" "sk-ant-test") gptel-backend)))))
+      (setq features (delq 'gptel-anthropic features))
+      (fmakunbound 'gptel-make-anthropic)
+      (delete-directory dir t))))
+
+(ert-deftest tibetan-analysis-ensure-gptel-ready-with-claude-configured ()
+  "A session whose init file made the Claude backend and set the key
+\(Carsten's): ready, nothing changed."
+  (tibetan-analysis-test--with-gptel
+    (let ((gptel-backend "#s(gptel-anthropic Claude api.anthropic.com)")
+          (gptel-api-key "sk-ant-own")
+          (load-path nil))
+      (should (tibetan-analysis--ensure-gptel-ready))
+      (should (equal "sk-ant-own" gptel-api-key))
+      (should (equal "#s(gptel-anthropic Claude api.anthropic.com)" gptel-backend)))))
+
 (provide 'tibetan-analysis-claude-prompt-test)
 ;;; tibetan-analysis-claude-prompt-test.el ends here

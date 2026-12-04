@@ -538,7 +538,11 @@ by the discussion (§5.62) and the Sanskrit comparison (§5.64)."
              (progn
                (unless (and (featurep 'gptel) (fboundp 'gptel-request))
                  (error "gptel not loaded"))
-               (tibetan-analysis--ensure-gptel-ready)
+               ;; 3.12.: never to a backend that is not Claude's (a
+               ;; batch Emacs sent two requests, with the Anthropic
+               ;; key, to gptel's default backend)
+               (unless (tibetan-analysis--ensure-gptel-ready)
+                 (error "Claude-Backend nicht bereit — nichts gesendet (gptel-anthropic, Schlüssel für api.anthropic.com?)"))
                (let* ((ps (funcall prompts))
                       (gptel-model model)
                       ;; 27.11.: no sampling parameter — Fable 5.2

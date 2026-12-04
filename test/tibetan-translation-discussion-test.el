@@ -361,6 +361,30 @@ file while one is in flight is a no-op."
         (when added (setq features (delq 'gptel features)))))))
 
 
+(ert-deftest tibetan-discussion-submit-not-without-the-claude-backend ()
+  "3.12.2026: a request must not go out while the backend is not
+Claude's (`tibetan-analysis--ensure-gptel-ready' says no — a batch Emacs
+whose gptel still had its default backend sent two requests, with the
+Anthropic key, to api.openai.com).  Nothing is sent; the request ends
+as failed, with the reason."
+  (tibetan-discussion-test--with-corpus "en"
+    (let ((added (not (featurep 'gptel)))
+          (pending nil) (sent 0) (status nil))
+      (when added (provide 'gptel))
+      (unwind-protect
+          (cl-letf (((symbol-function 'tibetan-claude-queue-submit)
+                     (lambda (job &rest _) (setq pending job)))
+                    ((symbol-function 'tibetan-analysis--ensure-gptel-ready)
+                     (lambda () nil))
+                    ((symbol-function 'gptel-request)
+                     (lambda (&rest _) (cl-incf sent))))
+            (tibetan-discussion--submit "bcat-test" file (lambda () (cons "s" "u")) #'ignore)
+            (funcall pending (lambda (s) (setq status s)))
+            (should (= 0 sent))
+            (should (eq 'error (plist-get status :status)))
+            (should (string-match-p "Claude" (format "%s" (plist-get status :error)))))
+        (when added (setq features (delq 'gptel features)))))))
+
 (defvar gptel-model)
 
 (ert-deftest tibetan-discussion-submit-uses-the-cat-model ()
