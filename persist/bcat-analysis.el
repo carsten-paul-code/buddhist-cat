@@ -274,6 +274,16 @@ in a prompt)."
                           lectures "\n"))
      "")))
 
+(defconst bcat-analysis-overview-language "de"
+  "The language „Worum es geht“ is written in, whatever the language of
+the rest of a sentence file: every analysis is asked for it in German
+\(`bcat-analysis--overview-rule', „the overview in German“), and the
+labels the tool gives the section are German (`bcat-analysis-overview').
+What sets the section as a document of its own („condensed“) takes the
+fixed words of the PDF — notice, running head — from here, not from the
+target language of the source (`bcat-export--file'; Carsten 4.12.2026:
+„wenn deutsch, alles deutsch“).")
+
 (defconst bcat-analysis--overview-schema
   "\"overview\": {\"context\": \"…\", \"subject\": \"…\", \"steps\": [\"…\"], \"terms\": [\"…\"], \"move\": \"…\", \"reading\": [{\"segment\": 0, \"text\": \"…\", \"unit\": 0}], \"questions\": [\"…\"]}"
   "The part of the JSON contract for „Worum es geht“

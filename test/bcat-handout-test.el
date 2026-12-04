@@ -1328,7 +1328,8 @@ more (Carsten 3.12.) — asked for it, the handout of its verse is set."
   "Carsten 3.12.2026: the notice of the PDFs („For private study …“) —
 the handout in two parts is set with it in the language of its own
 labels (`bcat-handout-language', else the target language of the
-source), as every PDF that goes with it."
+source).  (4.12.: the condensed and the survey of the verse are German
+texts and set as such — bcat-survey-and-condensed-all-german.)"
   (bcat-commentary-test--with-msa
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))

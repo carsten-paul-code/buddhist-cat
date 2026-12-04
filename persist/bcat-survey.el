@@ -59,6 +59,14 @@
   "The keyword of the stamp on a drafted survey
 \(`bcat-analysis-draft-stamped').")
 
+(defconst bcat-survey-language "de"
+  "The language a survey is written in, whatever the class reads in: the
+prompt asks for German (`bcat-survey-system-prompt'), the headings the
+tool gives it are German (`bcat-survey-render').  Its PDF („Überblick“)
+takes its fixed words — notice, running head — from here
+\(`bcat-export--file'; Carsten 4.12.2026: „wenn deutsch, alles
+deutsch“).")
+
 (defcustom bcat-survey-auto t
   "When non-nil, C-c u G of a passage ends with the survey of its
 sources (`bcat-survey-after-fetch') — Carsten 22.11., asked whether it

@@ -313,6 +313,75 @@ of its own beside the others: „MSA IX.16 Überblick“
         (should (string-match-p "^\\* Die Schichten" pdf-text))
         (should-not (string-match-p "CAT_SURVEY_WRITTEN" pdf-text))))))
 
+(defvar bcat-handout-layout)
+(defvar bcat-export-language)
+
+(ert-deftest bcat-survey-and-condensed-all-german ()
+  "Carsten 4.12.2026 (über die MSA-Sitzung; his rule: „wenn deutsch,
+alles deutsch“): the condensed („Worum es geht“) and the survey
+\(„Überblick“) of MSA IX.64 are German texts, but were set with the
+English notice and the running head of the English handout („… with
+Bhāṣya · Sentence 136“) — their fixed words came from the target
+language of the source.  They come from the document: both kinds are
+written in German whatever the class reads in
+\(`bcat-analysis-overview-language', `bcat-survey-language') — the
+notice in German, the head with „Satz“ and the work's #+TITLE, not its
+#+CAT_TITLE_EN.  The PDF of the verse itself keeps the language of the
+class; with the handout in two parts and without it."
+  (bcat-survey-test--with-verse
+    (bcat-commentary-test--with-file-stubs #'bcat-survey-test--answers
+      (bcat-survey-fetch file))
+    (bcat-sentence-test--put-overview file "* Text" "*Erklärt wird:* der Vers.")
+    ;; the source names its work in English too
+    (with-temp-buffer
+      (insert-file-contents src)
+      (goto-char (point-min))
+      (forward-line 1)
+      (insert "#+CAT_TITLE_EN: Mahāyānasūtrālaṃkāra IX with Bhāṣya\n")
+      (let ((coding-system-for-write 'utf-8-unix))
+        (write-region (point-min) (point-max) src nil 'silent)))
+    (dolist (layout '(nil two-parts))
+      (let ((bcat-handout-layout layout)
+            (seen '()))
+        (bcat-commentary-test--with-export-stubs
+          (let ((bcat-export-upload nil))
+            (cl-letf* ((stub (symbol-function 'bcat-export-pdf))
+                       ((symbol-function 'bcat-export-pdf)
+                        (lambda (f &optional head)
+                          (push (list (file-name-base f) bcat-export-language head) seen)
+                          (funcall stub f head))))
+              (bcat-export-file file)
+              (dolist (kind '("-condensed" "-ueberblick"))
+                (let ((set (cl-find-if (lambda (s) (string-suffix-p kind (car s))) seen)))
+                  (should set)
+                  (should (equal "de" (nth 1 set)))
+                  (should (string-match-p "· Satz 36 ·" (nth 2 set)))
+                  (should (string-match-p "IX mit Bhāṣya" (nth 2 set)))
+                  (should-not (string-match-p "Sentence\\|with Bhāṣya" (nth 2 set)))))
+              ;; the PDF of the verse itself: the language of the class
+              (let ((main (cl-find-if (lambda (s) (not (string-match-p "-condensed\\|-ueberblick" (car s))))
+                                      seen)))
+                (should main)
+                (should (equal "en" (nth 1 main)))
+                (when layout
+                  (should (string-match-p "IX with Bhāṣya.*· Sentence 36 ·" (nth 2 main))))))))))
+    ;; C-c u H in a commentary document sets the condensed of its verse
+    ;; (`bcat-export-condensed'): German as well
+    (let ((bcat-handout-layout nil)
+          (seen '()))
+      (bcat-commentary-test--with-export-stubs
+        (let ((bcat-export-upload nil))
+          (cl-letf* ((stub (symbol-function 'bcat-export-pdf))
+                     ((symbol-function 'bcat-export-pdf)
+                      (lambda (f &optional head)
+                        (push (list (file-name-base f) bcat-export-language head) seen)
+                        (funcall stub f head))))
+            (bcat-export-file (expand-file-name "comm-IX.16-savbh.org" cfolder))
+            (let ((set (cl-find-if (lambda (s) (string-suffix-p "-condensed" (car s))) seen)))
+              (should set)
+              (should (equal "de" (nth 1 set)))
+              (should (string-match-p "IX mit Bhāṣya.*· Satz 36 ·" (nth 2 set))))))))))
+
 (ert-deftest bcat-survey-key ()
   "C-c u Q: the survey of the sources („Quellen im Vergleich“)."
   (require 'tibetan-keybindings)

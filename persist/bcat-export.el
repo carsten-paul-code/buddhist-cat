@@ -31,6 +31,9 @@
 (declare-function bcat-commentary-label "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-doc-text "bcat-commentary" (doc))
 (declare-function bcat-survey-pdf-text "bcat-survey" (file))
+(declare-function bcat-handout-label "bcat-handout" (key lang))
+(declare-function bcat-handout-work-title "bcat-handout" (source lang))
+(defvar bcat-survey-language)
 (declare-function bcat-commentary-sources "bcat-commentary" (source-file))
 (declare-function bcat-commentary-sections "bcat-commentary" (label lead commentary-source))
 (declare-function tibetan-discussion-paper--doc-name "tibetan-discussion-paper" (name))
@@ -133,8 +136,9 @@ at the top of page 1, SHORT at the foot of every page
   "The language of the fixed words of the PDF being set (\"en\", \"de\"),
 bound by who sets it and knows it (`bcat-export--file': the handout's
 own, else the target language of the source — the language of the
-class).  nil: the document's #+LANGUAGE decides
-\(`bcat-export--disclaimer').")
+class; for „condensed“ and the survey the language they are written in,
+`bcat-analysis-overview-language', `bcat-survey-language').  nil: the
+document's #+LANGUAGE decides (`bcat-export--disclaimer').")
 
 (defun bcat-export-disclaimer-lines (lang)
   "The #+LATEX_HEADER lines of the notice (`bcat-export-disclaimer') in
@@ -1917,6 +1921,24 @@ links them (those that exist)."
       (setq pos (match-end 0)))
     (nreverse out)))
 
+(defun bcat-export--head-in (info lang)
+  "The running head (`bcat-export-head-lines') of a PDF of the sentence
+file INFO describes (`bcat-export-info') whose text is written in LANG,
+whatever the language of the class: the work under its title in LANG
+\(#+CAT_TITLE_<LANG> of the source, else its #+TITLE —
+`bcat-handout-work-title') and the word for „Satz“ in LANG
+\(`bcat-handout-label').  4.12.2026: the German „condensed“ and
+„Überblick“ of MSA IX.64 stood under the head of the English handout,
+„… with Bhāṣya · Sentence 136“."
+  (require 'bcat-handout nil t)
+  (bcat-export-head-lines
+   (plist-get info :folder)
+   (or (and (fboundp 'bcat-handout-work-title)
+            (bcat-handout-work-title (plist-get info :source) lang))
+       (plist-get info :work))
+   (plist-get info :sent-num) (plist-get info :verse)
+   (and (fboundp 'bcat-handout-label) (bcat-handout-label 'sentence lang))))
+
 (defun bcat-export-condensed (lead &optional status-file)
   "Set the condensed of the verse file LEAD (`bcat-export--condensed-text')
 and put it on the reMarkable into the verse's folder when the device
@@ -1926,11 +1948,10 @@ way (`bcat-export--earlier-overviews').  Once per run
 reports it.  Returns the PDF, or nil when nothing was set."
   (when (and (file-exists-p lead) (bcat-export--claim-condensed lead))
     (let* ((info (bcat-export-info lead))
-           (bcat-export-language (or bcat-export-language
-                                     (bcat-sentence-target-language (plist-get info :source))
-                                     "en"))
-           (head (bcat-export-head-lines (plist-get info :folder) (plist-get info :work)
-                                         (plist-get info :sent-num) (plist-get info :verse)))
+           ;; 4.12.: the language of the text — „Worum es geht“ is
+           ;; German whatever the class reads in
+           (bcat-export-language bcat-analysis-overview-language)
+           (head (bcat-export--head-in info bcat-export-language))
            (target (or (plist-get info :handout) (concat (file-name-sans-extension lead) ".pdf")))
            (text (bcat-export--condensed-text lead))
            (second (and text (bcat-export--second-pdf lead text head target bcat-export--overview-suffix))))
@@ -2146,19 +2167,26 @@ place of the view or the dossier, under the name and label of its lead."
                               ((bcat-export--verse-with-documents-p file) (bcat-export--condensed-text file))
                               (dossier (plist-get dossier :overview))
                               (t (plist-get views :overview))))
+         ;; 4.12. (Carsten: „wenn deutsch, alles deutsch“): notice and
+         ;; running head in the language of the text — „Worum es geht“
+         ;; and the survey are German whatever the class reads in
          (overview (and view overview-text
-                        (bcat-export--second-pdf file overview-text head overview-target
-                                                 bcat-export--overview-suffix)))
+                        (let ((bcat-export-language bcat-analysis-overview-language))
+                          (bcat-export--second-pdf file overview-text
+                                                   (bcat-export--head-in info bcat-export-language)
+                                                   overview-target bcat-export--overview-suffix))))
          ;; only what that export lacked — without it the variable holds
          ;; an earlier export's
          (overview-missing (and overview bcat-export--missing))
          ;; 22.11.: the survey of the sources on the passage („Überblick“,
          ;; bcat-survey.el), when there is one — a PDF of its own
          (survey (and view (not commentary) (fboundp 'bcat-survey-pdf-text)
-                      (bcat-export--second-pdf
-                       file (bcat-survey-pdf-text file) head
-                       (or (plist-get info :handout) (concat (file-name-sans-extension file) ".pdf"))
-                       bcat-export--survey-suffix)))
+                      (let ((bcat-export-language bcat-survey-language))
+                        (bcat-export--second-pdf
+                         file (bcat-survey-pdf-text file)
+                         (bcat-export--head-in info bcat-export-language)
+                         (or (plist-get info :handout) (concat (file-name-sans-extension file) ".pdf"))
+                         bcat-export--survey-suffix))))
          (survey-missing (and survey bcat-export--missing))
          (lectures (bcat-export--second-pdf file (plist-get views :lectures) head
                                             (plist-get info :handout) "-lectures"))
