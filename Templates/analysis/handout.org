@@ -60,6 +60,16 @@ Teils steht \bcatunit (unit-break, analysis-break; das Modul setzt die
 Zeile): Abstand — oder eine neue Seite, wenn von der Seite weniger als
 ein Drittel übrig ist, damit eine Einheit nicht am Seitenfuß beginnt.
 
+Eine Unterüberschrift der Einheit (Sanskrit, Tibetan, Translations; in
+Teil 2 die Sprache und „The sentence as a whole“, Vorlage
+handout-analysis) beginnt nur, wo die Seite noch Platz für sie und ein
+paar Zeilen darunter hat: davor steht „#+LATEX: \bcatneed{N}“ (N Zeilen,
+Paket needspace) — 4.12., MSA IX.64, S. 11: „Tibetan“ stand am Seitenfuß,
+sein Text auf der nächsten Seite.  \bcatneed tut nichts direkt nach
+einer Überschrift (dort lässt LaTeX selbst keinen Umbruch zu, \needspace
+würde einen öffnen).  Dass die Marke ⟦N⟧ bei ihrer Tabelle bleibt, macht
+der Export (\bcatkeep, `bcat-export--table-runs').
+
 Überschriften der Ebenen 4 und 5 (Proposed translation, Reference
 translations …, ein Segment eines Kommentars, ein Diskussionspunkt) stehen auf
 eigener Zeile — fett-kursiv bzw. kursiv —, nicht wie in der Klasse
@@ -70,7 +80,9 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 #+OPTIONS: toc:nil num:nil title:nil author:nil date:nil
 #+CAT_BAR: own
 #+CAT_VERBATIM: italic
+#+LATEX_HEADER: \usepackage{needspace}
 #+LATEX_HEADER: \makeatletter
+#+LATEX_HEADER: \newcommand{\bcatneed}[1]{\par\if@nobreak\else\needspace{#1\baselineskip}\fi}
 #+LATEX_HEADER: \renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{2.2ex \@plus .6ex \@minus .2ex}{0.4ex}{\normalfont\normalsize\bfseries\itshape}}
 #+LATEX_HEADER: \renewcommand\subparagraph{\@startsection{subparagraph}{5}{\z@}{1.6ex \@plus .5ex \@minus .2ex}{0.2ex}{\normalfont\normalsize\itshape}}
 #+LATEX_HEADER: \makeatother
@@ -93,6 +105,7 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 
 {{/analysis-p}}
 {{#sanskrit-p}}
+#+LATEX: \bcatneed{6}
 *** {{l-sanskrit}}
 {{#sanskrit}}
 #+begin_verse
@@ -116,6 +129,7 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 {{/sanskrit-translation}}
 {{/sanskrit-p}}
 {{#tibetan-p}}
+#+LATEX: \bcatneed{6}
 *** {{l-tibetan}}
 {{#tibetan}}
 #+begin_verse
@@ -139,6 +153,7 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 {{/tibetan-translation}}
 {{/tibetan-p}}
 {{#translations-p}}
+#+LATEX: \bcatneed{6}
 *** {{l-translations}}
 {{#proposal}}
 **** {{l-proposed}}

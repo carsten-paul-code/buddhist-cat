@@ -1347,6 +1347,42 @@ source), as every PDF that goes with it."
 
 (defvar bcat-export--check-labels)
 
+(ert-deftest bcat-handout-sub-headings-need-room ()
+  "4.12. (the handout of MSA IX.64, p. 11: „Tibetan“ at the foot of the
+page, its text on the next): a sub-heading of a unit — the language in
+both parts, „Translations“, „The sentence as a whole“ — begins only
+where the page has room for it and some lines under it.  Before each
+stands „#+LATEX: \\bcatneed{N}“ (N lines, package needspace); the frame
+defines \\bcatneed — nothing right after a heading, where LaTeX itself
+allows no break and \\needspace would open one."
+  (bcat-handout-test--with-msa-handout
+    (let ((seen '()))
+      (with-temp-buffer
+        (insert text)
+        (goto-char (point-min))
+        (while (re-search-forward
+                "^\\*\\*\\*\\*? \\(Sanskrit\\|Tibetan\\|Translations\\|The sentence as a whole\\)$" nil t)
+          (push (match-string 1) seen)
+          (save-excursion
+            (forward-line -1)
+            (should (looking-at "#\\+LATEX: \\\\bcatneed{[0-9]+}$")))))
+      ;; the verse of the fixture: both languages in both parts, the
+      ;; translations in Part 1, the sentence as a whole in Part 2
+      (dolist (name '("Sanskrit" "Tibetan" "Translations" "The sentence as a whole"))
+        (should (member name seen)))
+      (should (<= 2 (cl-count "Sanskrit" seen :test #'equal)))
+      (should (<= 2 (cl-count "Tibetan" seen :test #'equal))))
+    (should (string-match-p (regexp-quote "#+LATEX_HEADER: \\usepackage{needspace}") text))
+    (should (string-match-p
+             (regexp-quote "\\newcommand{\\bcatneed}[1]{\\par\\if@nobreak\\else\\needspace{#1\\baselineskip}\\fi}")
+             text)))
+  ;; a unit with one language: „The sentence as a whole“ on level 3
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--with-stubs bcat-sentence-test--answer
+      (bcat-sentence-test--fetch src))
+    (let ((text (plist-get (bcat-handout-text (tibetan-sentence--filepath 9 folder src)) :text)))
+      (should (string-match-p "^#\\+LATEX: \\\\bcatneed{[0-9]+}\n\\*\\*\\* The sentence as a whole$" text)))))
+
 (ert-deftest bcat-handout-check-label-known-to-the-export ()
   "4.12.2026: the word the handout prints before what the padapāṭha
 check found („Check:“, „Prüfen:“ — `bcat-handout--labels') is one the

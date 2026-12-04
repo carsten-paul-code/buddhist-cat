@@ -19,12 +19,17 @@ Diskussionspunkte der Datei, die nicht die führende ist (proposal,
 compared — die der führenden stehen in Teil 1), Mehrdeutigkeiten und
 zweite Meinung (philology).
 
+Vor der Sprachüberschrift und vor „The sentence as a whole“ steht
+\bcatneed{N} (4.12., Vorlage handout): die Überschrift beginnt nur, wo
+noch N Zeilen Platz sind.
+
 Überschriften hier ab Ebene 3 (unter „** <Einheit>“ in Teil 2): mit
 Sprachüberschrift ist „The sentence as a whole“ Ebene 4, ohne sie Ebene
 3; die Diskussionspunkte in compared sind Ebene 5.
 #+end_comment
 {{#languages}}
 {{#language}}
+#+LATEX: \bcatneed{8}
 *** {{language}}
 {{/language}}
 {{#segments}}
@@ -32,9 +37,11 @@ Sprachüberschrift ist „The sentence as a whole“ Ebene 4, ohne sie Ebene
 {{/segments}}
 {{#whole-p}}
 {{#language}}
+#+LATEX: \bcatneed{5}
 **** {{l-whole}}
 {{/language}}
 {{^language}}
+#+LATEX: \bcatneed{5}
 *** {{l-whole}}
 {{/language}}
 {{#scansion}}
