@@ -508,6 +508,20 @@ brackets in the source do not count.  The real cases of TĀ 1013–1020."
     (should-not (bcat-analysis-padapatha-check (car pair) (cadr pair))))
   (should-not (bcat-analysis-padapatha-check "atra /" nil)))
 
+(ert-deftest bcat-analysis-padapatha-check-bracket-in-padapatha ()
+  "3.12., MSA IX.64 ⟦306⟧: the editor's bracket taken into the padapāṭha
+with its brackets („mahā-māyaḥ [mahā-upāyaḥ]“ for mahāmāyo[mahopāyo]) is
+no addition — „nur im Padapāṭha: „[mahā-upāyaḥ““ was a false alarm:
+editorial brackets count on neither side.  The bracketed reading taken
+into the padapāṭha as if it were text still is one."
+  (should-not (bcat-analysis-padapatha-check
+               "buddhanirmāṇakāyo 'yaṃ mahāmāyo[mahopāyo] vimocane // 64"
+               "buddha-nirmāṇa-kāyaḥ ayam mahā-māyaḥ [mahā-upāyaḥ] vimocane // 64"))
+  (should (string-match-p "nur im Padapāṭha: „mahā-upāyaḥ“"
+                          (bcat-analysis-test--check
+                           "buddhanirmāṇakāyo 'yaṃ mahāmāyo[mahopāyo] vimocane // 64"
+                           "buddha-nirmāṇa-kāyaḥ ayam mahā-māyaḥ mahā-upāyaḥ vimocane // 64"))))
+
 (ert-deftest bcat-analysis-padapatha-check-swapped-halves ()
   "16.11., TĀ 1001 (the first real fetch with the check): Claude gave
 segment 669 the pādas a + c and 671 the pādas b + d.  The check said

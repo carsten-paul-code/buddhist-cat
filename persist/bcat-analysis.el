@@ -3140,21 +3140,35 @@ class, so a run may take one in."
       (setq parts (cdr parts)))
     (string-join parts " ")))
 
-(defun bcat-analysis-padapatha-check (samhita padapatha)
+(defconst bcat-analysis--padapatha-check-words
+  '(("de" "Padapāṭha weicht vom Text ab — " "im Text, nicht im Padapāṭha: " "nur im Padapāṭha: ")
+    ("en" "The padapāṭha differs from the text — " "in the text, not in the padapāṭha: "
+     "only in the padapāṭha: "))
+  "The words of `bcat-analysis-padapatha-check' by language: the opening,
+what the text alone has, what the padapāṭha alone has.")
+
+(defun bcat-analysis-padapatha-check (samhita padapatha &optional lang)
   "What the padapāṭha PADAPATHA (Claude's words, in IAST) leaves out of
 the transmitted segment SAMHITA or adds to it, beyond what sandhi
-explains — a sentence for the file, or nil.  Carsten 16.11. (TĀ
+explains — a sentence for the file, or nil.  In German, as the sentence
+files carry it; with LANG \"en\" in English (3.12.: „Prüfen: Padapāṭha
+weicht vom Text ab“ stood in an English handout).  Carsten 16.11. (TĀ
 1013–1020: abhinavā for abhinavāyām, vyatiriktena for vyatiriktatvena,
 half a segment missing; TĀ 1001: the halves of two segments swapped):
 compared are the skeletons (`bcat-analysis--skeleton',
 `bcat-analysis--skeleton-diff'), shown is the text itself.  Editorial
-brackets in SAMHITA ([cchilaṣṭaḥ]) do not count.  Words merely split or
-joined wrongly (yasya āḥ, yā sā, yat-vakṣyati) change too few letters
-to show."
+brackets in SAMHITA ([cchilaṣṭaḥ]) do not count — nor, where SAMHITA
+has one, a bracket the padapāṭha takes over with its brackets (3.12.,
+MSA IX.64: „mahā-māyaḥ [mahā-upāyaḥ]“ for mahāmāyo[mahopāyo] was
+reported as added).  Words merely split or joined wrongly (yasya āḥ,
+yā sā, yat-vakṣyati) change too few letters to show."
   (when (and (stringp samhita) (stringp padapatha)
              (not (string-blank-p samhita)) (not (string-blank-p padapatha)))
-    (let* ((sa (bcat-analysis--skeleton (replace-regexp-in-string "\\[[^]\n]*\\]" "" samhita)))
-           (pa (bcat-analysis--skeleton padapatha))
+    (let* ((bracket "\\[[^]\n]*\\]")
+           (sa (bcat-analysis--skeleton (replace-regexp-in-string bracket "" samhita)))
+           (pa (bcat-analysis--skeleton (if (string-match-p bracket samhita)
+                                            (replace-regexp-in-string bracket "" padapatha)
+                                          padapatha)))
            (diff (bcat-analysis--skeleton-diff (car sa) (car pa)))
            (text (lambda (sk runs)
                    (delete "„“"
@@ -3167,17 +3181,21 @@ to show."
            (missing (and diff (funcall text sa (car diff))))
            (extra (and diff (funcall text pa (cdr diff)))))
       (when (or missing extra)
-        (concat "Padapāṭha weicht vom Text ab — "
-                (string-join
-                 (delq nil (list (and missing (concat "im Text, nicht im Padapāṭha: " (string-join missing ", ")))
-                                 (and extra (concat "nur im Padapāṭha: " (string-join extra ", ")))))
-                 " · "))))))
+        (pcase-let ((`(,opening ,in-text ,in-padapatha)
+                     (cdr (or (assoc lang bcat-analysis--padapatha-check-words)
+                              (assoc "de" bcat-analysis--padapatha-check-words)))))
+          (concat opening
+                  (string-join
+                   (delq nil (list (and missing (concat in-text (string-join missing ", ")))
+                                   (and extra (concat in-padapatha (string-join extra ", ")))))
+                   " · ")))))))
 
-(defun bcat-analysis-with-padapatha-checks (context)
+(defun bcat-analysis-with-padapatha-checks (context &optional lang)
   "CONTEXT with each Sanskrit segment that has a padapāṭha and its text
 \(`segments', `sanskrit-segments') checked: `padapatha-check' set to
-what `bcat-analysis-padapatha-check' finds, or removed — the line under
-⟦N⟧ comes and goes with the bold line (16.11.)."
+what `bcat-analysis-padapatha-check' finds (in LANG, by default German),
+or removed — the line under ⟦N⟧ comes and goes with the bold line
+\(16.11.)."
   (mapcar (lambda (entry)
             (if (and (memq (car-safe entry) '(segments sanskrit-segments)) (listp (cdr entry)))
                 (cons (car entry)
@@ -3185,7 +3203,7 @@ what `bcat-analysis-padapatha-check' finds, or removed — the line under
                                 (if (and (consp seg) (consp (car seg))
                                          (alist-get 'padapatha seg) (alist-get 'samhita seg))
                                     (let ((c (bcat-analysis-padapatha-check (alist-get 'samhita seg)
-                                                                            (alist-get 'padapatha seg)))
+                                                                            (alist-get 'padapatha seg) lang))
                                           (rest (assq-delete-all 'padapatha-check (copy-alist seg))))
                                       (if c (cons (cons 'padapatha-check c) rest) rest))
                                   seg))
