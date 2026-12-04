@@ -477,6 +477,13 @@
 ;; word (prefix → meaning, root → meaning) from its zettel's :ETYMOLOGY:,
 ;; in the echo area; C-u copies it.
 (define-key tibetan-thesaurus-prefix-map (kbd "w") 'tibetan-zettel-highlight-etymology)
+;; `Z' (30.11.2026): the zettel for the word at point — opened in the
+;; Research instance, or offered for creation (buddhist-cat.el,
+;; `tibetan-cat-open-zettel-for-word-at-point').  Lived on `C-c u Z'
+;; from 2026-04 until „Fable fragen“ took that key (27.11.); the
+;; loader's late `global-set-key' had been overriding
+;; `bcat-second-opinion' ever since (Carsten 30.11.: „Z = Fable“).
+(define-key tibetan-thesaurus-prefix-map (kbd "Z") 'tibetan-cat-open-zettel-for-word-at-point)
 
 (global-set-key (kbd "C-c u z") tibetan-thesaurus-prefix-map)
 

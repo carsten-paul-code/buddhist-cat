@@ -525,10 +525,11 @@ in the appropriate instance."
           (message "denote not loaded — cannot create zettel for '%s'"
                    wylie)))))))))
 
-;; Bound under the CAT prefix `C-c u' (lowercase u) which CAT-tool owns.
-;; `Z' uppercase to distinguish from `z' (already taken by thesaurus
-;; bindings under `C-c u z').
-(global-set-key (kbd "C-c u Z") #'tibetan-cat-open-zettel-for-word-at-point)
+;; Bound in config/tibetan-keybindings.el as `C-c u z Z' (Zettelkasten
+;; prefix).  Until 30.11.2026 this file set `C-c u Z' right here — AFTER
+;; the keybindings module had been required — and so overrode „Fable
+;; fragen“ (`bcat-second-opinion', 27.11.) with the zettel jump.  All
+;; bindings live in the config module (§5.30 M8); none here.
 
 ;; §5.74: analysis files from templates (Templates/analysis/, cascade).
 (require 'bcat-template)

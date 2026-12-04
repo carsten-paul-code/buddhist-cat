@@ -66,5 +66,25 @@ old `tibetan-cat' group was used 57 times but never defined)."
   (should (equal "Buddhist CAT" (keymap-prompt tibetan-cat-menu)))
   (should (equal "Buddhist CAT" (keymap-prompt tibetan-cat-context-menu-map))))
 
+(ert-deftest buddhist-cat-c-c-u-Z-is-fable-after-full-load ()
+  "27.11.2026: C-c u Z is „Fable fragen“ (`bcat-second-opinion',
+config/tibetan-keybindings.el).  buddhist-cat.el then set the SAME key
+again — after requiring the keybindings — to the zettel jump of 2026-04
+\(`tibetan-cat-open-zettel-for-word-at-point'), and the later
+`global-set-key' won: after (require \\='buddhist-cat) C-c u Z opened a
+zettel, and the command of 27.11. was reachable only by menu and M-x
+\(found 30.11.2026 while writing FEATURES.org; Carsten: „Z = Fable“).
+What counts is the effective binding after the FULL load, not the
+keybindings module on its own."
+  (require 'buddhist-cat)
+  (should (eq (lookup-key global-map (kbd "C-c u Z")) 'bcat-second-opinion)))
+
+(ert-deftest buddhist-cat-zettel-jump-moves-to-c-c-u-z-Z ()
+  "The zettel jump keeps a key: C-c u z Z, under the Zettelkasten prefix
+C-c u z beside h/H/b/w (30.11.2026, with the fix of C-c u Z)."
+  (require 'buddhist-cat)
+  (should (eq (lookup-key global-map (kbd "C-c u z Z"))
+              'tibetan-cat-open-zettel-for-word-at-point)))
+
 (provide 'buddhist-cat-test)
 ;;; buddhist-cat-test.el ends here
