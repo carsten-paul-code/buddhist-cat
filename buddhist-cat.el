@@ -545,6 +545,7 @@ in the appropriate instance."
 (require 'bcat-zettel)
 (require 'bcat-dossier)
 (require 'bcat-handout)
+(require 'bcat-quotation)
 (require 'bcat-survey)
 (require 'bcat-second-opinion)
 
