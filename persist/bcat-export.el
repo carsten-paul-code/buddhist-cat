@@ -56,6 +56,9 @@
 (defvar org-latex-tables-centered)
 (defvar org-export-filter-table-functions)
 (defvar org-export-filter-verse-block-functions)
+(defvar org-export-filter-special-block-functions)
+(defvar org-export-filter-verbatim-functions)
+(defvar org-export-filter-code-functions)
 (defvar org-export-filter-paragraph-functions)
 (defvar org-export-before-processing-functions)
 (defvar org-export-headline-levels)
@@ -316,7 +319,8 @@ italic (\\bcattrans) — draft B (5.11.): „einzeilig, kursiv“, since
   :group 'buddhist-cat)
 
 (defun bcat-export--font-lines ()
-  "#+LATEX_HEADER lines defining \\bcattib and \\bcatdeva, the colour
+  "#+LATEX_HEADER lines defining \\bcattib and \\bcatdeva — each with a
+bold face (\\bcatfontfamily) —, the colour
 \\bcatg (gloss, `bcat-export-gloss-color'), \\bcatorig and \\bcattrans
 \(the original under ⟦N⟧ and the segment's translation, 9.11.) and
 \\bcatsub (a small title), loading adjustbox
@@ -363,10 +367,34 @@ vergleich-ta1-1.org, `bcat-analysis--rating-colours')."
            "\\edef\\bcat@s{\\strip@pt\\dimexpr 1pt*\\linewidth/\\dimen@\\relax}\\scalebox{\\bcat@s}{\\usebox{\\bcattabbox}}"
            "\\else\\usebox{\\bcattabbox}\\fi}\n")
    "#+LATEX_HEADER: \\makeatother\n"
-   (format "#+LATEX_HEADER: \\newfontfamily\\bcattib{%s}[Script=Tibetan,Renderer=HarfBuzz]\n"
+   ;; 3.12. (MSA IX.64, Sthiramati 798): a script font with a bold.  The
+   ;; Noto fonts are variable fonts; fontspec finds no bold face for
+   ;; them („Font shape … b/n undefined“) and a bold line — the words
+   ;; of a commentary that take up the verse — stood in the regular one.
+   ;; \bcatfontfamily defines the family and, when it then has no bold
+   ;; shape, once more with the bold from its weight axis; a font with a
+   ;; bold file of its own keeps that, a font with neither stays as it is.
+   "#+LATEX_HEADER: \\makeatletter\n"
+   (concat "#+LATEX_HEADER: \\newcommand{\\bcatfontfamily}[3]{\\newfontfamily#1{#2}[#3]"
+           "\\begingroup#1\\expandafter\\ifx\\csname TU/\\f@family/b/n\\endcsname\\relax"
+           "\\endgroup\\renewfontfamily#1{#2}[#3,BoldFont={*},BoldFeatures={Weight=700}]"
+           "\\else\\endgroup\\fi}\n")
+   "#+LATEX_HEADER: \\makeatother\n"
+   (format "#+LATEX_HEADER: \\bcatfontfamily\\bcattib{%s}{Script=Tibetan,Renderer=HarfBuzz}\n"
            bcat-export-tibetan-font)
-   (format "#+LATEX_HEADER: \\newfontfamily\\bcatdeva{%s}[Script=Devanagari,Renderer=HarfBuzz]\n"
-           bcat-export-devanagari-font)))
+   (format "#+LATEX_HEADER: \\bcatfontfamily\\bcatdeva{%s}{Script=Devanagari,Renderer=HarfBuzz}\n"
+           bcat-export-devanagari-font)
+   ;; 3.12.: Uchen as running text (#+begin_bcatuchen — a commentary as a
+   ;; whole in the handout): the Tibetan font, larger, a little more
+   ;; room between the lines, ragged right — a Tibetan line breaks
+   ;; after a tsheg and has no spaces to stretch
+   ;; (`bcat-export--script-block-filter').
+   "#+LATEX_HEADER: \\newenvironment{bcatuchen}{\\par\\raggedright\\bcattib\\large\\baselineskip=1.12\\baselineskip}{\\par}\n"
+   ;; 3.12., Runde 5 („Verse in Zeilen, Prosa am Stück“): Devanāgarī as
+   ;; running text (#+begin_bcatnagari — the bhāṣya in the handout): its
+   ;; font, the size of a verse line, ragged right — a long compound
+   ;; cannot be broken, justified its line was torn open.
+   "#+LATEX_HEADER: \\newenvironment{bcatnagari}{\\par\\raggedright\\bcatdeva\\large}{\\par}\n"))
 
 (defun bcat-export--script-of (line)
   "`tibetan' or `devanagari' when LINE is written in that script (no
@@ -393,7 +421,10 @@ its own font, larger (\\bcattib / \\bcatdeva, \\large — the old
 handout's Uchen line), no page break before the transcription line
 that follows it and a little space after that one (Carsten 29.10.:
 Uchen above Wylie, Devanāgarī above IAST).  Roman-only lines stay as
-they are."
+they are.  A script line in bold (\\textbf{…}: a lemma line of a
+commentary) is a script line too — 3.12., MSA IX.64, Sthiramati 798:
+taken for a LaTeX command, it stood smaller and in the fallback font
+beside its neighbours."
   (let ((after-script nil))
     (mapconcat
      (lambda (line)
@@ -402,7 +433,8 @@ they are."
                      (length line)))
               (body (substring line 0 end))
               (brk (substring line end))
-              (script (and (not (string-prefix-p "\\" line))
+              (script (and (or (not (string-prefix-p "\\" line))
+                               (string-prefix-p "\\textbf{" line))
                            (bcat-export--script-of body))))
          (cond
           (script
@@ -494,6 +526,43 @@ stands in brackets there is no gloss."
 exporting to LaTeX (BACKEND)."
   (if (org-export-derived-backend-p backend 'latex)
       (bcat-export--verse-scripts (bcat-export--verse-units text))
+    text))
+
+(defun bcat-export--script-block-filter (text backend _info)
+  "`org-export-filter-special-block-functions' entry: TEXT of a block of
+running text in an original script (`bcat-export--font-lines') when
+exporting to LaTeX (BACKEND) —
+bcatuchen: every shad kept with what it closes: the tsheg before it
+\(ང་།) and the shad of its pair (། །) in one box with it, so that no line
+begins with a shad — TeX may break a Tibetan line after every tsheg and
+shad;
+bcatnagari: every daṇḍa tied to the word it closes, so that no line
+begins with one;
+in both a sign the script's font does not have in the main font
+\(`bcat-export--foreign-signs').  Any other block stays as it is."
+  (cond
+   ((not (org-export-derived-backend-p backend 'latex)) text)
+   ((string-prefix-p "\\begin{bcatuchen}" text)
+    (bcat-export--foreign-signs
+     (replace-regexp-in-string "་?[།༎]\\(?: [།༎]\\)*"
+                               (lambda (shads) (format "\\mbox{%s}" shads))
+                               text t t)
+     'tibetan))
+   ((string-prefix-p "\\begin{bcatnagari}" text)
+    (bcat-export--foreign-signs
+     (replace-regexp-in-string "[ \t]+\\([।॥]\\)" "~\\1" text t)
+     'devanagari))
+   (t text)))
+
+(defun bcat-export--verbatim-italic-filter (text backend _info)
+  "`org-export-filter-verbatim-functions' / `-code-functions' entry for a
+document that says #+CAT_VERBATIM: italic (`bcat-export-pdf'): TEXT —
+=la=, ~she na~, the particles of an analysis — in italics, like the
+Wylie words beside it, instead of org's typewriter type; what org
+protected in it stays protected.  LaTeX (BACKEND) only."
+  (if (and (org-export-derived-backend-p backend 'latex)
+           (string-prefix-p "\\texttt{" text))
+      (concat "\\textit{" (substring text (length "\\texttt{")))
     text))
 
 (defun bcat-export--table-filter (text backend _info)
@@ -1379,7 +1448,9 @@ HEAD (lines from `bcat-export-head-lines') goes into the export copy,
 never into the file.  LuaLaTeX, two runs (longtable), tables flush
 left at natural width, glossed verse lines broken only between word
 units, tables no wider than the line — bound here, Carsten's own export
-settings (centring, tabularx) stay untouched outside.  The characters
+settings (centring, tabularx) stay untouched outside.  A FILE with the
+line #+CAT_VERBATIM: italic has its =…= and ~…~ in italics
+\(`bcat-export--verbatim-italic-filter').  The characters
 LuaLaTeX could not set land in `bcat-export--missing'."
   (require 'ox-latex)
   (setq bcat-export--missing nil)
@@ -1393,7 +1464,14 @@ LuaLaTeX could not set land in `bcat-export--missing'."
     (unwind-protect
         (with-current-buffer buf
           (when (buffer-modified-p) (save-buffer))
-          (let* ((pdf (let ((org-latex-compiler "lualatex")
+          (let* ((italic (and (save-excursion
+                                (save-restriction
+                                  (widen)
+                                  (goto-char (point-min))
+                                  (let ((case-fold-search t))
+                                    (re-search-forward "^#\\+CAT_VERBATIM:[ \t]*italic[ \t]*$" nil t))))
+                              (list #'bcat-export--verbatim-italic-filter)))
+                 (pdf (let ((org-latex-compiler "lualatex")
                             ;; Both runs in ONE command: org checks the
                             ;; output from the last „This is …TeX“ on, and
                             ;; with two commands that was the FIRST run's —
@@ -1417,6 +1495,15 @@ LuaLaTeX could not set land in `bcat-export--missing'."
                                      (list #'bcat-export--table-filter)))
                             (org-export-filter-verse-block-functions
                              (cons #'bcat-export--verse-filter org-export-filter-verse-block-functions))
+                            (org-export-filter-special-block-functions
+                             (cons #'bcat-export--script-block-filter
+                                   org-export-filter-special-block-functions))
+                            ;; =…= and ~…~ in italics where the document
+                            ;; asks for it (the handout, 3.12.)
+                            (org-export-filter-verbatim-functions
+                             (append italic org-export-filter-verbatim-functions))
+                            (org-export-filter-code-functions
+                             (append italic org-export-filter-code-functions))
                             (org-export-before-processing-functions
                              (append (list insert-head #'bcat-export--drop-machine-sections
                                            #'bcat-export--plain-zettel-links

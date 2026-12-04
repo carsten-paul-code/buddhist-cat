@@ -542,6 +542,30 @@ Wylie at the top of the next) — `\\\\*' after the script line."
   (let ((roman "\\begin{verse}\nbrjod du/ /\\\\\n\\end{verse}\n"))
     (should (equal roman (bcat-export--verse-scripts roman)))))
 
+(ert-deftest bcat-export-verse-script-line-bold ()
+  "3.12., MSA IX.64 (Sthiramati, sentence 798): a lemma line — the
+commentary takes up the verse, bold in the .org — stood in the PDF
+smaller and in the fallback font beside its neighbours, and not bold:
+the line begins with \\textbf and counted as a LaTeX command, not as
+Uchen.  A script line in bold gets the script's font and size like
+any other, the bold inside; its transcription follows as usual."
+  (should (equal (concat "\\begin{verse}\n"
+                         "{\\bcattib\\large དེའི་ཕྱིར།}\\\\*\n"
+                         "de'i phyir/\\\\[1ex]\n"
+                         "{\\bcattib\\large \\textbf{བཟོ་དང་། །}}\\\\*\n"
+                         "bzo dang / /\\\\[1ex]\n"
+                         "\\end{verse}\n")
+                 (bcat-export--verse-scripts
+                  (concat "\\begin{verse}\n"
+                          "དེའི་ཕྱིར།\\\\\n"
+                          "de'i phyir/\\\\\n"
+                          "\\textbf{བཟོ་དང་། །}\\\\\n"
+                          "bzo dang / /\\\\\n"
+                          "\\end{verse}\n"))))
+  ;; other commands at the start of a line stay what they are
+  (let ((plain "\\begin{verse}\n\\vspace*{1em}\n\\textbf{bzo dang}\\\\\n\\end{verse}\n"))
+    (should (equal plain (bcat-export--verse-scripts plain)))))
+
 (ert-deftest bcat-export-verse-script-line-with-brackets ()
   "22.11., MSA XI.15 (bhāṣya: „yantra [mantra]parigṛhītaṃ“, Devanāgarī
 „यन्त्र [मन्त्र]“) and XI.20 („na [?]bhāvaḥ“), Phywa pa („རྟེན་ནི་[?]རྡོ་“): a
@@ -2013,8 +2037,229 @@ carries the running head."
             ;; black, the function row blue.
             (should (string-match-p (regexp-quote "\\bcatg{ADJ · predicate}") tex))
             (should-not (string-match-p (regexp-quote "\\bcatg{indescribable}") tex))
-            (should (string-match-p (regexp-quote "\\newfontfamily\\bcattib{Noto Serif Tibetan}") tex))
+            (should (string-match-p (regexp-quote "\\bcatfontfamily\\bcattib{Noto Serif Tibetan}") tex))
             (should (string-match-p (regexp-quote "{\\bcattib\\large བརྗོད་དུ་མེད་པ་བལྟར་མེད་པ། །}") tex))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
+;; ----------------------------------------------------------------------------
+;; Uchen as running text (3.12.)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-export-uchen-block ()
+  "3.12. (the handout sets a commentary as a whole): Uchen as running
+text stands in a block bcatuchen — the Tibetan font, larger, ragged
+right (TeX breaks a Tibetan line after a tsheg and cannot stretch it).
+In its LaTeX a shad stays with its syllable and with the shad of its
+pair — no line begins with a shad: „ང་། །“ is one box —, and a sign the
+Tibetan font does not have (an editor's dash) is set in the main font,
+as in a verse line."
+  (let ((head (bcat-export--font-lines)))
+    (should (string-match-p (regexp-quote "\\newenvironment{bcatuchen}{\\par\\raggedright\\bcattib\\large") head)))
+  (let ((info '(:back-end latex)))
+    (cl-letf (((symbol-function 'org-export-derived-backend-p) (lambda (backend &rest _) (eq backend 'latex))))
+      (should (equal (concat "\\begin{bcatuchen}\n"
+                             "\\bcatfolio{D137b1} དེའི་ཕྱིར\\mbox{།} \\textbf{བཟོ་དང་སྐྱེ\\mbox{། །}} "
+                             "སྟོང\\mbox{་།} ཁ {\\normalfont —}\\mbox{།}\n"
+                             "\\end{bcatuchen}\n")
+                     (bcat-export--script-block-filter
+                      (concat "\\begin{bcatuchen}\n"
+                              "\\bcatfolio{D137b1} དེའི་ཕྱིར། \\textbf{བཟོ་དང་སྐྱེ། །} སྟོང་། ཁ —།\n"
+                              "\\end{bcatuchen}\n")
+                      'latex info)))
+      ;; another block, another backend: as they are
+      (should (equal "\\begin{center}\nཀ།\n\\end{center}\n"
+                     (bcat-export--script-block-filter "\\begin{center}\nཀ།\n\\end{center}\n" 'latex info)))
+      (should (equal "<div class=\"bcatuchen\">ཀ།</div>"
+                     (bcat-export--script-block-filter "<div class=\"bcatuchen\">ཀ།</div>" 'html info))))))
+
+(ert-deftest bcat-export-uchen-block-smoke ()
+  "A real LuaLaTeX run (only where lualatex and pdftotext are installed):
+a block bcatuchen of a document is set — its Uchen and the mark of a
+folio in it reach the PDF."
+  (skip-unless (and (executable-find "lualatex") (executable-find "pdftotext")))
+  (let* ((dir (make-temp-file "bcat-uchen-" t))
+         (file (expand-file-name "uchen.org" dir))
+         (bcat-export-upload nil)
+         (warning-minimum-level :emergency))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file
+              (insert "#+TITLE: Uchen\n#+OPTIONS: toc:nil num:nil title:nil\n"
+                      "#+LATEX_HEADER: \\newcommand{\\bcatfolio}[1]{{\\normalfont\\scriptsize[#1]}\\nobreak}\n\n"
+                      "* Text\n#+begin_bcatuchen\n"
+                      "@@latex:\\bcatfolio{D137b1}@@ དཔེ་བསྟན་པའི་ཕྱིར། *ཇི་ལྟར་ཆུ་ཡི་སྣོད་ཆག་ན། །* ཞེས་བྱ་བ་སྨོས་ཏེ།\n"
+                      "#+end_bcatuchen\n")))
+          (let ((pdf (bcat-export-pdf file (bcat-export-head-lines "K" "W" 1 nil))))
+            (should (and pdf (file-exists-p pdf)))
+            (should-not bcat-export--missing)
+            (let ((text (with-temp-buffer (call-process "pdftotext" nil t nil pdf "-") (buffer-string))))
+              (should (string-match-p (regexp-quote "[D137b1]") text))
+              ;; pdftotext returns the vowel signs out of order — the
+              ;; letters are there, and none was missing in the font
+              (should (string-match-p "[\u0F40-\u0F6C]" text)))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
+;; ----------------------------------------------------------------------------
+;; Devanāgarī as running text; particles in italics (3.12., Runde 5)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-export-nagari-block ()
+  "Carsten 3.12. (Runde 5: „Verse in Zeilen, Prosa am Stück“ — the
+bhāṣya of MSA IX.64 as running text): Devanāgarī as running text stands
+in a block bcatnagari — the Devanāgarī font, larger, ragged right (a
+long compound cannot be broken, the spaces would be torn open).  In its
+LaTeX a daṇḍa stays with the word it closes — no line begins with one
+—, and a sign the font does not have is set in the main font."
+  (let ((head (bcat-export--font-lines)))
+    (should (string-match-p (regexp-quote "\\newenvironment{bcatnagari}{\\par\\raggedright\\bcatdeva\\large") head))
+    ;; after the font it uses
+    (should (< (string-match (regexp-quote "\\bcatfontfamily\\bcatdeva") head)
+               (string-match (regexp-quote "\\newenvironment{bcatnagari}") head))))
+  (let ((info '(:back-end latex)))
+    (cl-letf (((symbol-function 'org-export-derived-backend-p) (lambda (backend &rest _) (eq backend 'latex))))
+      (should (equal (concat "\\begin{bcatnagari}\n"
+                             "अथ पञ्चमः श्लोकः~। अनेन साधयति~॥ क {\\normalfont —} ख~।\n"
+                             "\\end{bcatnagari}\n")
+                     (bcat-export--script-block-filter
+                      (concat "\\begin{bcatnagari}\n"
+                              "अथ पञ्चमः श्लोकः । अनेन साधयति ॥ क — ख ।\n"
+                              "\\end{bcatnagari}\n")
+                      'latex info)))
+      (should (equal "<div class=\"bcatnagari\">क ।</div>"
+                     (bcat-export--script-block-filter "<div class=\"bcatnagari\">क ।</div>" 'html info))))))
+
+(defun bcat-export-test--latex-body (file)
+  "The LaTeX body `bcat-export-pdf' makes of FILE — under its filters;
+the LaTeX run itself stubbed."
+  (require 'ox-latex)
+  (let ((tex nil))
+    (cl-letf (((symbol-function 'org-latex-export-to-pdf)
+               (lambda (&rest _)
+                 (setq tex (org-export-as 'latex nil nil t))
+                 (concat (file-name-sans-extension (buffer-file-name)) ".pdf"))))
+      (bcat-export-pdf file))
+    tex))
+
+(ert-deftest bcat-export-verbatim-italic ()
+  "3.12. (MSA IX.64 p. 15, Structure of a Sthiramati sentence): the
+analysis marks case particles =la= and converbs ~she na~ — in the file
+they have their colours, in the PDF org set them in typewriter type
+beside the italic Wylie words.  A document that says
+#+CAT_VERBATIM: italic (the handout) has them in italics; what org
+protected in them (an underscore) stays protected.  Any other document
+as before."
+  (let ((info '(:back-end latex)))
+    (cl-letf (((symbol-function 'org-export-derived-backend-p) (lambda (backend &rest _) (eq backend 'latex))))
+      (should (equal "\\textit{la} " (bcat-export--verbatim-italic-filter "\\texttt{la} " 'latex info)))
+      (should (equal "\\textit{nyid\\char\"5F{}la}"
+                     (bcat-export--verbatim-italic-filter "\\texttt{nyid\\char\"5F{}la}" 'latex info)))
+      (should (equal "\\verb~la~" (bcat-export--verbatim-italic-filter "\\verb~la~" 'latex info)))
+      (should (equal "<code>la</code>" (bcat-export--verbatim-italic-filter "<code>la</code>" 'html info)))))
+  (let* ((dir (make-temp-file "bcat-verbatim-" t))
+         (file (expand-file-name "verbatim.org" dir))
+         (body "* Structure\nThe particle =la= marks the place, ~she na~ the question; /zhes/ closes it.\n")
+         (bcat-export-upload nil)
+         (coding-system-for-write 'utf-8-unix)
+         (close (lambda () (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf))))))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "#+TITLE: V\n#+OPTIONS: toc:nil num:nil\n#+CAT_VERBATIM: italic\n\n" body))
+          (let ((tex (bcat-export-test--latex-body file)))
+            (should (string-match-p (regexp-quote "\\textit{la}") tex))
+            (should (string-match-p (regexp-quote "\\textit{she na}") tex))
+            (should (string-match-p (regexp-quote "\\emph{zhes}") tex))
+            (should-not (string-match-p (regexp-quote "\\texttt{") tex)))
+          (funcall close)
+          ;; without the line: as org sets them
+          (with-temp-file file (insert "#+TITLE: V\n#+OPTIONS: toc:nil num:nil\n\n" body))
+          (let ((tex (bcat-export-test--latex-body file)))
+            (should (string-match-p (regexp-quote "\\texttt{la}") tex))
+            (should (string-match-p (regexp-quote "\\texttt{she na}") tex))
+            (should-not (string-match-p (regexp-quote "\\textit{") tex))))
+      (funcall close)
+      (delete-directory dir t))))
+
+(ert-deftest bcat-export-nagari-block-smoke ()
+  "A real LuaLaTeX run (only where lualatex and pdftotext are installed):
+a block bcatnagari and particles in italics are set — the Devanāgarī
+reaches the PDF, no character is missing."
+  (skip-unless (and (executable-find "lualatex") (executable-find "pdftotext")))
+  (let* ((dir (make-temp-file "bcat-nagari-" t))
+         (file (expand-file-name "nagari.org" dir))
+         (bcat-export-upload nil)
+         (warning-minimum-level :emergency))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file
+              (insert "#+TITLE: Nagari\n#+OPTIONS: toc:nil num:nil title:nil\n#+CAT_VERBATIM: italic\n\n"
+                      "* Text\n#+begin_bcatnagari\n"
+                      "अथ पञ्चमः श्लोकः । अनेन पञ्चमेन सर्वगतत्वे ऽप्यभाजनभूतेषु सत्त्वेषु अबुद्धबिम्बदर्शनं दृष्टान्तेन साधयति ।\n"
+                      "#+end_bcatnagari\n\n"
+                      "atha pañcamaḥ ślokaḥ / the particle =la=, the converb ~she na~.\n")))
+          (let ((pdf (bcat-export-pdf file (bcat-export-head-lines "K" "W" 1 nil))))
+            (should (and pdf (file-exists-p pdf)))
+            (should-not bcat-export--missing)
+            (let ((text (with-temp-buffer (call-process "pdftotext" nil t nil pdf "-") (buffer-string))))
+              (should (string-match-p "[\u0904-\u0939]" text))
+              (should (string-match-p "she na" text)))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
+;; ----------------------------------------------------------------------------
+;; The script fonts have a bold (3.12.)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-export-script-fonts-have-a-bold ()
+  "Bug (3.12., MSA IX.64, Sthiramati 798): the words of a commentary that
+take up the verse are bold in the file (*…*) — in the PDF they stood
+like their neighbours.  „Noto Serif Tibetan“ and „Noto Sans Devanagari“
+are variable fonts: fontspec found no bold face (log: „Font shape
+`TU/NotoSerifTibetan(0)/b/n' undefined“) and set the regular one.  The
+script fonts are defined through \\bcatfontfamily: a font without a bold
+of its own takes it from its weight axis; a font with a bold file keeps
+that."
+  (let ((head (bcat-export--font-lines)))
+    (should (string-match-p (regexp-quote "\\newcommand{\\bcatfontfamily}[3]{\\newfontfamily#1{#2}[#3]") head))
+    (should (string-match-p (regexp-quote "\\renewfontfamily#1{#2}[#3,BoldFont={*},BoldFeatures={Weight=700}]") head))
+    (should (string-match-p (regexp-quote "\\bcatfontfamily\\bcattib{Noto Serif Tibetan}{Script=Tibetan,Renderer=HarfBuzz}")
+                            head))
+    (should (string-match-p (regexp-quote "\\bcatfontfamily\\bcatdeva{Noto Sans Devanagari}{Script=Devanagari,Renderer=HarfBuzz}")
+                            head))
+    ;; the helper stands before its first use
+    (should (< (string-match (regexp-quote "\\newcommand{\\bcatfontfamily}") head)
+               (string-match (regexp-quote "\\bcatfontfamily\\bcattib") head)))))
+
+(defvar org-latex-remove-logfiles)
+
+(ert-deftest bcat-export-bold-script-smoke ()
+  "A real LuaLaTeX run (only where lualatex is installed): a bold Uchen
+line and a bold Devanāgarī line are set from a bold face — the log names
+no bold shape of a script font as undefined."
+  (skip-unless (executable-find "lualatex"))
+  (let* ((dir (make-temp-file "bcat-bold-" t))
+         (file (expand-file-name "bold.org" dir))
+         (bcat-export-upload nil)
+         (org-latex-remove-logfiles nil)
+         (warning-minimum-level :emergency))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file
+              (insert "#+TITLE: Fett\n#+OPTIONS: toc:nil num:nil title:nil\n\n* Text\n#+begin_verse\n"
+                      "དཔེ་བསྟན་པའི་ཕྱིར།\ndpe bstan pa'i phyir/\n"
+                      "*ཇི་ལྟར་ཆུ་ཡི་སྣོད་ཆག་ན། །*\nji ltar chu yi snod chag na/ /\n"
+                      "*यथोदभाजने भिन्ने*\nyathodabhājane bhinne\n#+end_verse\n")))
+          (let* ((pdf (bcat-export-pdf file (bcat-export-head-lines "K" "W" 1 nil)))
+                 (log (concat (file-name-sans-extension pdf) ".log")))
+            (should (and pdf (file-exists-p pdf)))
+            (should (file-readable-p log))
+            (let ((text (with-temp-buffer (insert-file-contents log) (buffer-string))))
+              (should-not (string-match-p "Font shape `TU/Noto[^']*/b/n' undefined" text)))))
       (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
       (delete-directory dir t))))
 
