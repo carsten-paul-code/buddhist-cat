@@ -2758,6 +2758,32 @@ the sentence files held before 5.11."
            words)
    "sa"))
 
+(ert-deftest bcat-analysis-overflow-line-once ()
+  "5.12., review of MSA IX.65 (sent-139-msa.org, segment 313): /dvayoḥ/
+stands twice in the segment, the form of both cut alike — „/dvayoḥ/: or
+gen. sg. of dvaya“ stood twice under Structure, one below the other.
+The same line once; the same word with another rest keeps its line; a
+line that Structure has already is not added again, and a Structure
+that holds one twice (a file written before) has it once."
+  (let ((twice '(((word . "dvayoḥ") (form . "num. m. gen. du. (or gen. sg. of dvaya)"))
+                 ((word . "ca") (form . "ind."))
+                 ((word . "dvayoḥ") (form . "num. m. gen. du. (or gen. sg. of dvaya)")))))
+    (should (equal '("/dvayoḥ/: or gen. sg. of dvaya")
+                   (bcat-analysis--function-overflow twice "sa")))
+    (should (equal '("/dvayoḥ/: or gen. sg. of dvaya" "/dvayoḥ/: or loc. du. of dvi")
+                   (bcat-analysis--function-overflow
+                    (append (seq-take twice 2)
+                            '(((word . "dvayoḥ") (form . "num. m. gen. du. (or loc. du. of dvi)"))))
+                    "sa"))))
+  (should (equal "s \\\\\n/dvayoḥ/: or gen. sg. of dvaya"
+                 (bcat-analysis--with-overflow
+                  "s \\\\\n/dvayoḥ/: or gen. sg. of dvaya \\\\\n/dvayoḥ/: or gen. sg. of dvaya" nil)))
+  (should (equal "s \\\\\n/a/: b \\\\\n/c/: d"
+                 (bcat-analysis--with-overflow "s \\\\\n/a/: b" '("/a/: b" "/c/: d"))))
+  (let ((structure "s \\\\\n/a/: b"))
+    (should (eq structure (bcat-analysis--with-overflow structure nil))))
+  (should-not (bcat-analysis--with-overflow nil nil)))
+
 (ert-deftest bcat-analysis-sanskrit-overview ()
   "Carsten 5.11. (draft B): the overview of a Sanskrit segment has three
 rows — word, gloss, form (cut as before) —; the formation and parts rows

@@ -376,6 +376,26 @@ a second run changes nothing."
            (once (bcat-relayout-test--render "tibetan" base old)))
       (should (equal once again)))))
 
+(ert-deftest bcat-relayout-overflow-line-once ()
+  "5.12., MSA IX.65 (sent-139-msa.org): C-c u L sets a file whose
+Structure holds the rest of a cut form twice — two /dvayoḥ/ in the
+segment, „/dvayoḥ/: or gen. sg. of dvaya“ one below the other — with
+the line once; a second run changes nothing."
+  (let* ((words '(((word . "dvayoḥ") (gloss . "of the two") (form . "num. m. gen. du."))
+                  ((word . "ca") (gloss . "and") (form . "ind."))
+                  ((word . "dvayoḥ") (gloss . "of the two") (form . "num. m. gen. du."))))
+         (line "/dvayoḥ/: or gen. sg. of dvaya")
+         (old (concat "* Text\n⟦313⟧\n" (bcat-analysis-sanskrit-tables words)
+                      "\n\n→ t\n\n* Segments\n** Segment 313\n\n*Structure:* s \\\\\n"
+                      line " \\\\\n" line "\n"))
+         (base '((segments ((num . 313) (samhita . "dvayoḥ ca dvayoḥ /"))) (sent-num . "139")))
+         (seg (car (alist-get 'segments (bcat-relayout-context base old "sanskrit")))))
+    (should (equal (concat "s \\\\\n" line) (alist-get 'structure seg)))
+    (let* ((once (bcat-relayout-test--render "sanskrit" base old))
+           (again (bcat-relayout-test--render "sanskrit" base once)))
+      (should (= 2 (length (split-string once (regexp-quote line)))))
+      (should (equal once again)))))
+
 (ert-deftest bcat-relayout-proposal-under-the-tables ()
   "4.11.: C-c u L sets a file of the layout before (Grammar under
 * Sentence, the own translation under the tables, the proposal inside

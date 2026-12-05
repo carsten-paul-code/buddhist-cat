@@ -682,6 +682,12 @@ OTHER-TEXT in the form of three parts (18.11.) or in an earlier one
                                        (setf (alist-get 'structure fields)
                                              (bcat-analysis--with-overflow (alist-get 'structure fields)
                                                                            (cdr compact)))))))
+                               ;; 5.12.: a line of Structure that a file
+                               ;; written before holds twice, once
+                               (let* ((structure (alist-get 'structure fields))
+                                      (once (bcat-analysis--with-overflow structure nil)))
+                                 (unless (eq once structure)
+                                   (setf (alist-get 'structure fields) once)))
                                (append fields seg)))
                            (alist-get 'segments base)))
          (pair (and other (bcat-relayout--pair-fields template segments assignment

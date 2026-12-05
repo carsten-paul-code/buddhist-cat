@@ -1294,19 +1294,29 @@ a Tibetan word's function without a repeated dictionary form
 (defun bcat-analysis--function-overflow (words &optional lang)
   "The lines for Structure of the WORDS whose last cell was cut — a
 Tibetan function, since 5.11. a Sanskrit form too: „/word/: rest“
-\(`bcat-analysis--function-split'; LANG for its exception)."
-  (delq nil (mapcar (lambda (w)
-                      (let ((rest (cdr (bcat-analysis--function-split (bcat-analysis--word-function w) lang))))
-                        (and rest (format "/%s/: %s" (bcat-analysis--word-name w) rest))))
-                    words)))
+\(`bcat-analysis--function-split'; LANG for its exception).  A line
+once (5.12., MSA IX.65: /dvayoḥ/ twice in a segment, both forms cut
+alike — the same line stood twice)."
+  (delete-dups
+   (delq nil (mapcar (lambda (w)
+                       (let ((rest (cdr (bcat-analysis--function-split (bcat-analysis--word-function w) lang))))
+                         (and rest (format "/%s/: %s" (bcat-analysis--word-name w) rest))))
+                     words))))
+
+(defconst bcat-analysis--line-break " \\\\\n"
+  "An org line break: between the lines of a segment's Structure.")
 
 (defun bcat-analysis--with-overflow (structure lines)
   "STRUCTURE with LINES (`bcat-analysis--function-overflow') each on a
-line of its own (org line breaks)."
-  (if (null lines)
-      structure
-    (string-join (append (and structure (not (string-blank-p structure)) (list structure)) lines)
-                 " \\\\\n")))
+line of its own (org line breaks) — a line once: none that STRUCTURE
+has already, and a STRUCTURE that holds a line twice (a file written
+before 5.12.) has it once.  STRUCTURE itself when nothing changes."
+  (let* ((own (and structure (not (string-blank-p structure))
+                   (split-string structure (regexp-quote bcat-analysis--line-break))))
+         (all (delete-dups (append own lines))))
+    (if (equal all own)
+        structure
+      (string-join all bcat-analysis--line-break))))
 
 (defun bcat-analysis--chunk-columns (columns &optional width charge cell-width)
   "COLUMNS (each a list of its cells, top to bottom) in chunks no wider
