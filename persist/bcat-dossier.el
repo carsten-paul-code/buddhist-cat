@@ -723,15 +723,21 @@ now wait for no other document — a Section may belong to several verses
     (sort free #'string<)))
 
 (declare-function tibetan-discussion--inflight-p "tibetan-translation-discussion" (kind file))
+(declare-function bcat-second-opinion-pending-p "bcat-second-opinion" (file))
 
 (defun bcat-dossier--verse-running-p (lead)
   "Non-nil while a Claude request of the verse file LEAD is in flight —
 its analysis, its Tibetan, an alignment (the kinds of `bcat-sentence';
 the Tibetan request goes out inside the Sanskrit landing, so there is
-no gap between them)."
-  (and (fboundp 'tibetan-discussion--inflight-p)
-       (cl-some (lambda (kind) (tibetan-discussion--inflight-p kind lead))
-                '("bcat-analysis" "bcat-tibetan" "bcat-align"))))
+no gap between them) — or the second opinion on it is on its way
+\(27.11.; its landing exports, `bcat-second-opinion--done'.  4.12.: a
+commentary that landed meanwhile set the verse's PDF without the
+opinion, and the opinion's landing set it again — two uploads)."
+  (or (and (fboundp 'tibetan-discussion--inflight-p)
+           (cl-some (lambda (kind) (tibetan-discussion--inflight-p kind lead))
+                    '("bcat-analysis" "bcat-tibetan" "bcat-align")))
+      (and (fboundp 'bcat-second-opinion-pending-p)
+           (bcat-second-opinion-pending-p lead))))
 
 (defun bcat-dossier--bhasya-lead (file)
   "The verse file whose dossier the sentence FILE belongs to when FILE

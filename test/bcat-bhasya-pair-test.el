@@ -37,6 +37,7 @@
 
 (require 'org)
 (require 'bcat-handout)
+(require 'bcat-second-opinion)
 (require 'bcat-sentence-test)
 (require 'bcat-commentary-test)
 
@@ -319,6 +320,36 @@ of it is there, and the bhāṣya has none of its own."
     (bcat-sentence-test--fetch-n src 36)
     (should (= 5 (length requests)))
     (should (equal (list (tibetan-sentence--filepath 36 folder src)) exports))))
+
+(ert-deftest bcat-export-waits-for-the-verse-second-opinion ()
+  "27.11.: the export of a file waits for the second opinion on it.
+When the rest of the verse — its commentary, its bhāṣya — lands while
+the opinion on the VERSE is still on its way, the verse's PDF is not set
+yet either: it follows when the opinion is there, once.  (Before: set
+at that landing and again after the opinion — two uploads.)  With the
+bhāṣya as a sentence pair and without."
+  (dolist (pair '(nil t))
+    (bcat-commentary-test--with-msa
+      (when pair (bcat-bhasya-pair-test--switch-on src))
+      (let ((verse (tibetan-sentence--filepath 36 folder src))
+            (exports '()))
+        (bcat-sentence-test--with-stubs #'ignore
+          ;; as `bcat-export-after-fetch': nothing for a file whose
+          ;; second opinion is pending, else `bcat-dossier-export-files'
+          (add-hook 'bcat-sentence-after-fetch-functions
+                    (lambda (f)
+                      (unless (bcat-second-opinion-pending-p f)
+                        (setq exports (append exports (bcat-dossier-export-files f))))))
+          (cl-letf (((symbol-function 'bcat-second-opinion-pending-p)
+                     (lambda (f) (and f (equal (expand-file-name f) verse))))
+                    ((symbol-function 'tibetan-discussion--submit)
+                     (lambda (kind file _thunk land &optional _fail)
+                       (funcall land file (bcat-bhasya-pair-test--answer kind file))
+                       t)))
+            (bcat-sentence-test--fetch-n src 36)
+            (should-not exports)))
+        ;; the opinion has landed: the export that waited follows
+        (should (equal (list verse) (bcat-dossier-export-files verse)))))))
 
 ;; ----------------------------------------------------------------------------
 ;; The handout: the unit Bhāṣya from the pair
