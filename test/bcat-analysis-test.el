@@ -1181,7 +1181,7 @@ its link and its gloss whatever its function begins with."
 Tibetan): the answer gave the last word of a line with its shad —
 „dang /“, „phyir ro/ /“ — or the shad as a word of its own („/“,
 glossed „line break“, PUNCT).  Such words did not cover their line, so
-it kept the dictionaries' glosses (28 of 54 lines of the commentary:
+it kept the dictionaries' glosses (31 of 54 lines of the commentary:
 „ro [(1) taste; flavor(2)…]“); the table linked „dang /“ and „/“ to
 the dictionary, and the particle was no particle any more.  The shad is
 no part of a word, and no word."
@@ -3258,6 +3258,33 @@ cell stay as they are."
     (should (string-match-p "| V pf\\. +| N · instrument base +| INST +|" (car out)))
     (let ((plain "| བརྗོད     |\n| brjod     |\n| say       |\n| V         |"))
       (should (equal (cons plain nil) (bcat-analysis-compact-tables plain))))))
+
+(ert-deftest bcat-analysis-tables-without-shad ()
+  "C-c u L on a file fetched before 5.12. (MSA IX.64–65): its tables
+hold the answer's words with their shad — „[[steinert:dang /][dang /]]“,
+„[[steinert:phyir ro/ /][phyir ro/ /]]“ — and a column for the shad
+itself („/“, „line break“, PUNCT).  Set anew, a word has no shad, the
+particle no link, the shad no column; tables without such a word stay
+the very text they are.  The words a segment's tables show are read
+back for its glossed line (`bcat-analysis-table-words')."
+  (let* ((old (concat "| སྐྱེ་བ་སྟོན་པ | དང | ཕྱིར་རོ |  |\n"
+                      "| [[steinert:skye ba ston pa][skye ba ston pa]] | [[steinert:dang /][dang /]]"
+                      " | [[steinert:phyir ro/ /][phyir ro/ /]] | [[steinert:/][/]] |\n"
+                      "| displaying birth | and | because | line break |\n"
+                      "| V · verbal noun | COM | PART · causal | PUNCT |"))
+         (new (bcat-analysis-tables-without-shad old)))
+    (should (string-match-p "\\`| སྐྱེ་བ་སྟོན་པ +| དང +| ཕྱིར་རོ +|\n" new))
+    (should (string-match-p "| dang +|" new))
+    (should (string-match-p (regexp-quote "[[steinert:phyir ro][phyir ro]]") new))
+    (should-not (string-match-p "/\\]\\|line break\\|PUNCT" new))
+    ;; the same where the tables of a sentence file are set anew
+    (should (equal new (car (bcat-analysis-compact-tables old))))
+    (should (equal '(((wylie . "skye ba ston pa") (gloss . "displaying birth") (function . "V · verbal noun"))
+                     ((wylie . "dang") (gloss . "and") (function . "COM"))
+                     ((wylie . "phyir ro") (gloss . "because") (function . "PART · causal")))
+                   (bcat-analysis-table-words new)))
+    (let ((plain "| བརྗོད     |\n| [[steinert:brjod][brjod]] |\n| say       |\n| V         |"))
+      (should (eq plain (bcat-analysis-tables-without-shad plain))))))
 
 (ert-deftest bcat-analysis-sigla-only-in-units ()
   "Bug (4.11., found in bDen 16 after C-c u L): since the user prompt

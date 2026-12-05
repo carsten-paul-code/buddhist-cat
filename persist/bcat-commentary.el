@@ -579,6 +579,128 @@ dropped.  A text that is no commentary document comes back as it is."
                       (concat "* " (car section) "\n" (cdr section))))
                   sections "")))))
 
+(defconst bcat-commentary--verse-block "^#\\+begin_verse\n\\(\\(?:.*\n\\)*?\\)#\\+end_verse"
+  "A verse block of a commentary document; group 1 its lines.")
+
+(defun bcat-commentary--l1-span (text title)
+  "(START . END) of the body of the level-1 section TITLE in TEXT, or nil."
+  (when (string-match (format "^\\* %s[ \t]*\n" (regexp-quote title)) text)
+    (let ((start (match-end 0)))
+      (cons start (if (string-match "^\\* " text start) (match-beginning 0) (length text))))))
+
+(defun bcat-commentary--sentence-spans (part)
+  "The `** Sentence N' sections of PART (the body of * Text or
+* Philology) as ((NUM START . END) …), positions in PART."
+  (let ((pos 0) (out '()))
+    (while (string-match "^\\*\\* Sentence \\([0-9]+\\)[ \t]*\n" part pos)
+      (let* ((num (match-string 1 part))
+             (start (match-beginning 0))
+             (body (match-end 0))
+             (end (if (string-match "^\\*\\*? " part body) (match-beginning 0) (length part))))
+        (push (cons num (cons start end)) out)
+        (setq pos end)))
+    (nreverse out)))
+
+(defun bcat-commentary--transmitted (text)
+  "((NUM . LINES) …) for the sentences under * Text of the commentary
+document TEXT: the Wylie lines of their segments as transmitted — every
+second line of the sentence's verse block (Uchen above Wylie); nil for
+a sentence whose block is not of that form."
+  (let* ((span (bcat-commentary--l1-span text "Text"))
+         (part (if span (substring text (car span) (cdr span)) "")))
+    (mapcar (lambda (s)
+              (let ((section (substring part (cadr s) (cddr s))))
+                (cons (car s)
+                      (and (string-match bcat-commentary--verse-block section)
+                           (let ((lines (split-string (match-string 1 section) "\n" t)))
+                             (and (cl-evenp (length lines))
+                                  (cl-loop for (_uchen wylie) on lines by #'cddr collect wylie)))))))
+            (bcat-commentary--sentence-spans part))))
+
+(defun bcat-commentary--tables-line-p (line new)
+  "Non-nil when LINE, a glossed line as the file has it, is NEW, the line
+its segment's tables give — but for a gloss the table cut („…“): the
+line then has it in full and stays."
+  (string-match-p (concat "\\`" (replace-regexp-in-string "…]" "[^]]*]" (regexp-quote new) t t) "\\'")
+                  line))
+
+(defun bcat-commentary--sentence-reglossed (section wylies)
+  "SECTION — a `** Sentence N' of * Philology with its segments — with
+the shad off the words of its tables (`bcat-analysis-tables-without-shad')
+and each glossed line that of its segment's tables over the line as
+transmitted (WYLIES, one per segment): `bcat-analysis-glossed-line'.
+The lines stay as they are when their number is not that of the
+segments and of WYLIES; a line stays when its segment has no table."
+  (let* ((at (or (string-match "^\\*\\*\\* Segment " section) (length section)))
+         (head (substring section 0 at))
+         (rest (substring section at))
+         (words '()) (segments '()) (pos 0))
+    (while (string-match "^\\*\\*\\* Segment [^\n]*\n" rest pos)
+      (let* ((start (match-beginning 0))
+             (end (if (string-match "^\\*\\*\\* Segment " rest (match-end 0)) (match-beginning 0) (length rest)))
+             (segment (substring rest start end)))
+        (setq pos end)
+        (if (not (string-match (concat "\\`\\*\\*\\* Segment [^\n]*\n"
+                                       "\\(?:[ \t]*:PROPERTIES:[ \t]*\n\\(?:[ \t]*:[^\n]*\n\\)*?[ \t]*:END:[ \t]*\n\\)?"
+                                       "\\(\\(?:|[^\n]*\n\\)+\\(?:\n\\(?:|[^\n]*\n\\)+\\)*\\)")
+                               segment))
+            (progn (push nil words) (push segment segments))
+          (let* ((from (match-beginning 1)) (to (match-end 1))
+                 (tables (string-trim-right (match-string 1 segment)))
+                 (clean (bcat-analysis-tables-without-shad tables)))
+            (push (bcat-analysis-table-words clean) words)
+            (push (if (eq clean tables)
+                      segment
+                    (concat (substring segment 0 from) clean "\n" (substring segment to)))
+                  segments)))))
+    (setq words (nreverse words) segments (nreverse segments))
+    (concat
+     (if (not (string-match bcat-commentary--verse-block head))
+         head
+       (let* ((from (match-beginning 1)) (to (match-end 1))
+              (lines (split-string (match-string 1 head) "\n" t)))
+         (if (not (= (length lines) (length segments) (length wylies)))
+             head
+           (concat (substring head 0 from)
+                   (mapconcat #'identity
+                              (cl-mapcar (lambda (line wylie ws)
+                                           (let ((new (and ws (bcat-analysis-glossed-line wylie ws))))
+                                             (if (or (null new) (bcat-commentary--tables-line-p line new))
+                                                 line
+                                               new)))
+                                         lines wylies words)
+                              "\n")
+                   "\n" (substring head to)))))
+     (apply #'concat segments))))
+
+(defun bcat-commentary-reglossed (text)
+  "TEXT of a commentary document in three parts with the glossed lines
+and tables of * Philology as its segments' words give them — without a
+request.  5.12., MSA IX.64–65 (review of the philology part): the
+answer left the shad on the last word of a line („dang /“), such words
+did not cover their line, and 31 of 54 lines of the Sthiramati document
+kept the dictionaries' glosses over tables of the answer's words.  The
+shad comes off the words of the tables; a line then shows the words of
+its segment's tables, or — where they do not cover it — the line as
+transmitted (under * Text).  A line that already is the tables' stays
+as written; everything else word for word.  TEXT itself when nothing
+changes."
+  (let ((span (bcat-commentary--l1-span text "Philology")))
+    (if (null span)
+        text
+      (let* ((part (substring text (car span) (cdr span)))
+             (transmitted (bcat-commentary--transmitted text))
+             (new part))
+        ;; from the last sentence to the first: the positions before stay
+        (dolist (s (reverse (bcat-commentary--sentence-spans part)))
+          (let* ((section (substring part (cadr s) (cddr s)))
+                 (set (bcat-commentary--sentence-reglossed section (cdr (assoc (car s) transmitted)))))
+            (unless (equal set section)
+              (setq new (concat (substring new 0 (cadr s)) set (substring new (cddr s)))))))
+        (if (equal new part)
+            text
+          (concat (substring text 0 (car span)) new (substring text (cdr span))))))))
+
 (defun bcat-commentary-doc-text (doc)
   "The text of the commentary document DOC in its three parts
 \(`bcat-commentary-legacy-text') — what every reader of such a document
@@ -592,11 +714,14 @@ fetch (Carsten 22.11.: „Ohne neuen Abruf umsetzen“) — in place: what
 geht“ and the user's sections word for word.  5.12.2026: with the
 concepts of its segments linked to their zettels
 \(`bcat-zettel-link-document') — a fetch links them where it renders
-the document, and every document written before had none.  A document
-that has the parts and its links is not written.  Returns DOC."
+the document, and every document written before had none.  5.12.
+nachmittags: with the glossed lines and tables its segments' words give
+\(`bcat-commentary-reglossed' — the shad off the words, no line of the
+dictionaries over a table of the answer's).  A document that has the
+parts, its links and such lines is not written.  Returns DOC."
   (bcat-sentence--save-visit doc)
   (let* ((text (bcat-sentence--text doc))
-         (new (bcat-commentary-legacy-text text))
+         (new (bcat-commentary-reglossed (bcat-commentary-legacy-text text)))
          (new (if (fboundp 'bcat-zettel-link-document)
                   (bcat-zettel-link-document new (tibetan-sentence--source-file-from-analysis doc))
                 new)))

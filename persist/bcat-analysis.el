@@ -1387,7 +1387,9 @@ fits).  LANG: the source language (for its exception); by default
 \"bo\" for tables in Tibetan script, else \"sa\".  TABLES itself and nil
 when nothing changes."
   (let* ((parts (split-string (or tables "") "\n[ \t]*\n" t))
-         (columns (apply #'append (mapcar #'bcat-analysis--table-columns parts)))
+         ;; 5.12.: a Tibetan word without the shad an answer left on it
+         (columns (bcat-analysis--columns-without-shad
+                   (apply #'append (mapcar #'bcat-analysis--table-columns parts))))
          (lang (or lang (if (and columns (string-match-p "[\u0F00-\u0FFF]" (caar columns))) "bo" "sa")))
          (overflow '()))
     (setq columns
@@ -1416,6 +1418,72 @@ when nothing changes."
           (cons tables nil)
         (cons out (nreverse overflow))))))
 
+(defun bcat-analysis--wylie-cell (w)
+  "The Wylie cell of the word W (wylie, function) in its table: with a
+Steinert link unless a particle."
+  (let ((wy (bcat-analysis--field w 'wylie)))
+    (if (bcat-analysis--particle-p w)
+        (tibetan-gloss-table--cell wy)
+      (format "[[steinert:%s][%s]]" wy (tibetan-gloss-table--cell wy)))))
+
+(defun bcat-analysis--tables-columns (tables)
+  "The columns of TABLES — the org tables of a segment, blank lines
+between — in reading order (`bcat-analysis--table-columns')."
+  (apply #'append (mapcar #'bcat-analysis--table-columns
+                          (split-string (or tables "") "\n[ \t]*\n" t))))
+
+(defun bcat-analysis--uchen-row-p (columns)
+  "Non-nil when COLUMNS of a segment's tables have the Uchen above the
+Wylie (Tibetan tables since 31.10.)."
+  (cl-some (lambda (col) (string-match-p "[\u0F00-\u0FFF]" (car col))) columns))
+
+(defun bcat-analysis--columns-words (columns)
+  "COLUMNS of a Tibetan segment's tables as words (wylie, gloss,
+function), as `bcat-analysis-glossed-line' takes them: the Wylie under
+the Uchen (the first row of tables without), the function last, the
+gloss before it — \"\" for a row the tables do not have."
+  (let ((at (if (bcat-analysis--uchen-row-p columns) 1 0)))
+    (mapcar (lambda (col)
+              (let ((rows (length col)))
+                `((wylie . ,(bcat-analysis-plain-cell (nth at col)))
+                  (gloss . ,(if (> rows (+ at 2)) (bcat-analysis-plain-cell (nth (- rows 2) col)) ""))
+                  (function . ,(if (> rows (1+ at)) (bcat-analysis-plain-cell (car (last col))) "")))))
+            columns)))
+
+(defun bcat-analysis-table-words (tables)
+  "The words (wylie, gloss, function) TABLES show — the org tables of a
+Tibetan segment as a file holds them (`bcat-analysis--columns-words')."
+  (bcat-analysis--columns-words (bcat-analysis--tables-columns tables)))
+
+(defun bcat-analysis--columns-without-shad (columns)
+  "COLUMNS of a Tibetan segment's tables (the Uchen above the Wylie) with
+the shad off their words (`bcat-analysis--tibetan-words'): the Wylie
+cell of such a word set anew, a column that is only shad dropped.  A
+column without shad is the same object; tables without an Uchen row
+\(Sanskrit) are not touched."
+  (if (not (bcat-analysis--uchen-row-p columns))
+      columns
+    (delq nil
+          (cl-mapcar (lambda (col w)
+                       (let ((clean (car (bcat-analysis--tibetan-words (list w)))))
+                         (cond ((eq clean w) col)
+                               (clean (append (list (car col) (bcat-analysis--wylie-cell clean))
+                                              (nthcdr 2 col))))))
+                     columns (bcat-analysis--columns-words columns)))))
+
+(defun bcat-analysis-tables-without-shad (tables)
+  "TABLES — the org tables of a Tibetan segment as a file holds them —
+with the shad off their words, laid out anew
+\(`bcat-analysis--columns-without-shad').  5.12.: files fetched before
+hold „[[steinert:dang /][dang /]]“ and a column for „/“ (MSA IX.64–65);
+C-c u L sets them right without a request.  TABLES itself when no word
+has a shad."
+  (let* ((columns (bcat-analysis--tables-columns tables))
+         (clean (bcat-analysis--columns-without-shad columns)))
+    (cond ((and (= (length clean) (length columns)) (cl-every #'eq clean columns)) tables)
+          (clean (bcat-analysis--layout-tables clean "bo"))
+          (t ""))))
+
 (defun bcat-analysis-gloss-table (words &optional uchen)
   "The table of WORDS (Claude's word list): row 1 Wylie (with a
 Steinert link unless a particle), row 2 gloss, row 3 function — split
@@ -1433,15 +1501,12 @@ function blue).  \"\" for no words."
             (cl-loop
              for w in words
              for u = (pop uchens)
-             collect (let ((wy (bcat-analysis--field w 'wylie)))
-                       (append (and row (list (or u "")))
-                               (list (if (bcat-analysis--particle-p w)
-                                         (tibetan-gloss-table--cell wy)
-                                       (format "[[steinert:%s][%s]]" wy (tibetan-gloss-table--cell wy)))
-                                     (tibetan-gloss-table--cell
-                                      (or (tibetan-gloss-table--truncate-cell (bcat-analysis--field w 'gloss)) ""))
-                                     (tibetan-gloss-table--cell
-                                      (car (bcat-analysis--function-split (bcat-analysis--word-function w) "bo")))))))))
+             collect (append (and row (list (or u "")))
+                             (list (bcat-analysis--wylie-cell w)
+                                   (tibetan-gloss-table--cell
+                                    (or (tibetan-gloss-table--truncate-cell (bcat-analysis--field w 'gloss)) ""))
+                                   (tibetan-gloss-table--cell
+                                    (car (bcat-analysis--function-split (bcat-analysis--word-function w) "bo"))))))))
       (bcat-analysis--layout-tables columns "bo"))))
 
 (defun bcat-analysis--bracketed (word gloss)

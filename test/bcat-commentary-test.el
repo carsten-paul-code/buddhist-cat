@@ -1122,6 +1122,113 @@ file as it is."
           (should (equal doc (bcat-relayout-file doc)))
           (should (equal text (bcat-sentence-test--text-of doc))))))))
 
+(defconst bcat-commentary-test--shad-document
+  (concat "#+TITLE: Sthiramati zu MSA IX.16\n#+OPTIONS: toc:nil\n#+CAT_TEMPLATE: commentary\n"
+          "#+SOURCE: [[file:../savbh-cat.org::*Section IX.16][savbh-cat.org / Section IX.16]]\n"
+          "#+SENTENCES: 258, 259\n#+SEGMENTS: 626, 627, 628, 629\n\n"
+          "* Text\n** Verse\n#+begin_verse\nཇི་ལྟར་ཆུ་ཡི་སྣོད་ཆག་ན། །\nji ltar chu yi snod chag na/ /\n#+end_verse\n\n"
+          "** Sentence 258\n#+begin_verse\nསྐྱེ་བ་སྟོན་པ་དང་།\nskye ba ston pa dang /\n"
+          "གནས་དང་བཅས་པ་ནི།\ngnas dang bcas pa ni/\nམདོ་ལས།\nmdo las/\n#+end_verse\n\n"
+          "*Translation:* Displaying birth, and what has a basis: from the sūtra.\n\n"
+          "** Sentence 259\n#+begin_verse\nཡིན་པའི་ཕྱིར་རོ། །\nyin pa'i phyir ro/ /\n#+end_verse\n\n"
+          "*Translation:* because it is.\n\n"
+          "** Translation\nDisplaying birth, and what has a basis: from the sūtra, because it is.\n\n"
+          "* Philology\n** Sentence 258\n#+begin_verse\n"
+          ;; 626: the dictionaries' line — the answer's last word had the shad
+          "skye ba [birth; production…] ston pa [verb: indicate; teach…] dang [COM] /\n"
+          ;; 627: the answer's line, its gloss longer than the table's cell
+          "gnas dang bcas pa [possessing foundation/basis] ni [as for] /\n"
+          ;; 628: the dictionaries' line, and the table does not cover the line
+          "mdo [sūtra (01-Hopkins2015)] las [ABL/CONV:las (abl.)] /\n"
+          "#+end_verse\n\n"
+          "*Grammar:* Three members.\n\n"
+          "*** Segment 626\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n"
+          "| སྐྱེ་བ་སྟོན་པ                 | དང     |\n"
+          "| [[steinert:skye ba ston pa][skye ba ston pa]] | [[steinert:dang /][dang /]] |\n"
+          "| displaying birth    | and    |\n"
+          "| V · verbal noun     | COM    |\n\n"
+          "*Structure:* /skye ba ston pa/ COM\n\n"
+          "⟦626⟧ *Translation:* Displaying birth, and\n\n"
+          "*** Segment 627\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n"
+          "| གནས་དང་བཅས་པ                | ནི      |\n"
+          "| [[steinert:gnas dang bcas pa][gnas dang bcas pa]]          | [[steinert:ni][ni]]     |\n"
+          "| possessing foundation/bas… | as for |\n"
+          "| ADJ                        | TOP    |\n\n"
+          "⟦627⟧ *Translation:* what has a basis:\n\n"
+          "*** Segment 628\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n"
+          "| མདོ   |\n| [[steinert:mdo][mdo]]   |\n| sūtra |\n| N     |\n\n"
+          "⟦628⟧ *Translation:* from the sūtra,\n\n"
+          ;; 259: no glossed block; the table has the shad all the same
+          "** Sentence 259\n*Grammar:* A reason.\n\n"
+          "*** Segment 629\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n"
+          "| ཡིན་པའི      | ཕྱིར་རོ         |\n"
+          "| [[steinert:yin pa'i][yin pa'i]] | [[steinert:phyir ro/ /][phyir ro/ /]] |\n"
+          "| being    | because     |\n"
+          "| COP      | PART        |\n\n"
+          "⟦629⟧ *Translation:* because it is.\n\n"
+          "* Worum es geht\n*Erklärt wird:* der Grund.\n\n"
+          "* Working Translation\nMeine Fassung.\n\n* My Notes\nNotiz.\n\n* Footnotes\n")
+  "A commentary document in three parts as fetched on 3.–4.12. (MSA
+IX.64–65): the last word of a line with its shad in the tables, the
+dictionaries' glosses in the lines such words did not cover.")
+
+(ert-deftest bcat-commentary-reglossed ()
+  "5.12., review of MSA IX.64–65: 31 of 54 glossed lines of the
+Sthiramati document showed the dictionaries' glosses, the tables under
+them the answer's words — with the shad in the last one.  Set anew
+without a request, a line shows the words of its segment's tables: the
+shad off the words, the dictionaries' line replaced by the tables' —
+or, where the tables do not cover the line, by the line as
+transmitted.  A line that already is the tables' stays as written (its
+gloss in full where the table cut it); everything else word for word,
+and a second pass changes nothing."
+  (let* ((old bcat-commentary-test--shad-document)
+         (new (bcat-commentary-reglossed old))
+         (second (bcat-commentary-test--part new "Philology")))
+    (should (string-match-p
+             (regexp-quote (concat "** Sentence 258\n#+begin_verse\n"
+                                   "skye ba ston pa [displaying birth] dang [COM] /\n"
+                                   "gnas dang bcas pa [possessing foundation/basis] ni [as for] /\n"
+                                   "mdo las/\n"
+                                   "#+end_verse\n\n*Grammar:* Three members.\n"))
+             second))
+    ;; the tables: no shad in a word, the particle without a link
+    (should-not (string-match-p "/\\]" new))
+    (should (string-match-p "^| \\[\\[steinert:skye ba ston pa\\]\\[skye ba ston pa\\]\\] +| dang +|$" second))
+    (should (string-match-p (regexp-quote "[[steinert:phyir ro][phyir ro]]") second))
+    ;; a sentence without glossed lines gets none
+    (should (string-match-p "^\\*\\* Sentence 259\n\\*Grammar:\\* A reason\\.$" second))
+    ;; the rest word for word
+    (should (equal (bcat-commentary-test--part old "Text") (bcat-commentary-test--part new "Text")))
+    (dolist (line '("*Structure:* /skye ba ston pa/ COM" "⟦626⟧ *Translation:* Displaying birth, and"
+                    "| possessing foundation/bas… | as for |" "⟦629⟧ *Translation:* because it is."
+                    "* Worum es geht\n*Erklärt wird:* der Grund." "* Working Translation\nMeine Fassung."))
+      (should (string-match-p (regexp-quote line) new)))
+    (should (equal new (bcat-commentary-reglossed new)))
+    ;; a document without such words is the very text it was
+    (should (eq new (bcat-commentary-reglossed new)))))
+
+(ert-deftest bcat-commentary-relayout-repairs-the-glossed-lines ()
+  "C-c u L on a commentary document fetched before 5.12. repairs its
+glossed lines and tables in place (`bcat-commentary-reglossed') — no
+request, and the tool's stamp is that of the new text: the document
+does not count as edited by hand."
+  (bcat-commentary-test--with-msa
+    (make-directory cfolder t)
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+          (fired nil))
+      (with-temp-file doc (insert bcat-commentary-test--shad-document))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (setq fired t))))
+        (should (equal doc (bcat-relayout-file doc)))
+        (let ((text (bcat-sentence-test--text-of doc)))
+          (should-not fired)
+          (should (string-match-p "^skye ba ston pa \\[displaying birth\\] dang \\[COM\\] /$" text))
+          (should-not (string-match-p "/\\]\\|birth; production" text))
+          (should (equal (bcat-sentence--body-hash text) (bcat-sentence--text-header text "CAT_WRITTEN")))
+          (should-not (bcat-sentence-reviewed doc))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc))))))))
+
 (ert-deftest bcat-commentary-relayout-from-document-and-sources ()
   "C-c u L, where it is pressed: in a commentary document — that
 document, nothing else (not the verse files its sentences belong to);
