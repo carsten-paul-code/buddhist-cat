@@ -540,6 +540,126 @@ and the running head from the German words."
       (should (bcat-handout-test--targets-resolve text)))))
 
 ;; ----------------------------------------------------------------------------
+;; The key concepts of a unit, in Part 1 (4.12.)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-handout-key-concepts-once ()
+  "Carsten 4.12. (after reading msa-IX.64.pdf): the concepts of a unit
+stand once, as its „Key concepts“ — the same concept at several segments
+or in both languages (the Sanskrit term, and the Tibetan one that names
+it as its equivalent) is one entry: the first note, under the terms of
+both.  A paragraph with two concepts is two entries; a text that names
+no term stays as it is."
+  (should (equal
+           (concat "*[[denote:20250827T082230][nirmāṇakāya]]* · *sprul pa'i sku* ('emanation body'): the body in which a buddha appears.\n\n"
+                   "*darśana* ('showing, display'): the public showings.\n\n"
+                   "/rdo rje gdan/ (vajrāsana): The Vajra Seat at Bodhgayā.\n\n"
+                   "/bdud/ (Māra): The figure of Māra.\n\n"
+                   "A remark without a term.")
+           (bcat-handout-key-concepts
+            '("*[[denote:20250827T082230][nirmāṇakāya]]* ('emanation body'): the body in which a buddha appears."
+              "*darśana* ('showing, display'): the public showings."
+              nil ""
+              "*sprul pa'i sku* (nirmāṇakāya): Sanskrit *nirmāṇakāya*, one of the three bodies."
+              "*darśana* ('showing, display'): said once more."
+              "/rdo rje gdan/ (vajrāsana): The Vajra Seat at Bodhgayā. /bdud/ (Māra): The figure of Māra."
+              "/bdud/ (Māra): said again, at the next segment."
+              "A remark without a term."
+              "A remark without a term."))))
+  ;; the Tibetan entry first: the Sanskrit term is its equivalent already
+  (should (equal "*thabs* (upāya): means."
+                 (bcat-handout-key-concepts '("*thabs* (upāya): means." "*upāya* ('means'): the same."))))
+  ;; a gloss in quotes is no name: two terms glossed alike stay two
+  (should (equal "*bodhi* ('awakening'): one.\n\n*buddhi* ('awakening'): another."
+                 (bcat-handout-key-concepts '("*bodhi* ('awakening'): one." "*buddhi* ('awakening'): another."))))
+  ;; a word in bold or italics inside a note opens no entry
+  (should (equal "*byang chub* (bodhi): Sanskrit *mahābodhi*, the great awakening. /thabs chen/ = /mahopāya/, the great means."
+                 (bcat-handout-key-concepts
+                  '("*byang chub* (bodhi): Sanskrit *mahābodhi*, the great awakening. /thabs chen/ = /mahopāya/, the great means."))))
+  ;; a remark in the parentheses is no name of the concept (IX.64:
+  ;; „*māyā* (as in /mahāmāya/)“): two concepts with such a remark are two
+  (should (equal (concat "*māyā* (as in /mahāmāya/): illusion.\n\n"
+                         "*upāya* (as in /mahopāya/): means.")
+                 (bcat-handout-key-concepts
+                  '("*māyā* (as in /mahāmāya/): illusion."
+                    "*upāya* (as in /mahopāya/): means."))))
+  ;; … two equivalents with a slash between them are two names
+  (should (equal "/rnam par grol ba/ · /thar pa/ (vimukti / mokṣa): liberation."
+                 (bcat-handout-key-concepts
+                  '("/rnam par grol ba/ (vimukti / mokṣa): liberation."
+                    "/thar pa/ (mokṣa): the same."))))
+  (should-not (bcat-handout-key-concepts '(nil "" "  ")))
+  (should-not (bcat-handout-key-concepts nil)))
+
+(ert-deftest bcat-handout-key-concepts-in-part-1 ()
+  "Carsten 4.12.: the concepts leave Part 2 — there they stood at every
+segment, the same one again and again — and stand in Part 1, per unit
+once, after its translations: „Key concepts“ (de „Schlüsselbegriffe“).
+The verse: of its Sanskrit and its Tibetan segments; the commentary: of
+its documents.  A unit without concepts has no such item."
+  (bcat-commentary-test--with-msa
+    (let ((sa (replace-regexp-in-string
+               (regexp-quote "\"translation\": \"Just as the image of the moon\",")
+               "\"translation\": \"Just as the image of the moon\", \"concepts\": \"*bimba* ('image'): the reflected image.\","
+               bcat-commentary-test--verse-answer-sa t t))
+          (bo (replace-regexp-in-string
+               (regexp-quote "\"translation\": \"the moon\"}")
+               "\"translation\": \"the moon\", \"concepts\": \"*gzugs brnyan* (bimba): Sanskrit *bimba*, the reflection.\"}"
+               (replace-regexp-in-string
+                (regexp-quote "\"translation\": \"likewise\"}")
+                "\"translation\": \"likewise\", \"concepts\": \"*sems can* (sattva): sentient beings.\"}"
+                bcat-commentary-test--verse-answer-bo t t)
+               t t))
+          (comm (replace-regexp-in-string
+                 "\\(\"num\": 6\\(?:27\\|30\\),[^}]*\"concepts\": \\)\"\""
+                 "\\1\"/zla ba/ (candra): the moon.\""
+                 (replace-regexp-in-string
+                  "\\(\"num\": 632,[^}]*\"concepts\": \\)\"\""
+                  "\\1\"/sems can/ (sattva): beings.\""
+                  bcat-commentary-test--answer-16 t)
+                 t)))
+      (bcat-sentence-test--with-stubs
+          (lambda (kind)
+            (cond ((equal kind "bcat-tibetan") bo)
+                  ((string-prefix-p "bcat-commentary" kind) comm)
+                  (t sa)))
+        (bcat-sentence-test--fetch-n src 36))
+      (let* ((file (tibetan-sentence--filepath 36 folder src))
+             (text (plist-get (bcat-handout-text file) :text))
+             (part1 (bcat-handout-test--between text "^\\* Reading$" "^\\* "))
+             (part2 (bcat-handout-test--between text "^\\* Philological analysis$" "^\\* "))
+             (verse (bcat-handout-test--between part1 "^\\*\\* 1 Verse" "^\\*\\* "))
+             (bhasya (bcat-handout-test--between part1 "^\\*\\* 2 Bhāṣya" "^\\*\\* "))
+             (comm (bcat-handout-test--between part1 "^\\*\\* 3 Sthiramati" "^\\*\\* ")))
+        ;; the files have them (the fixture is right)
+        (should (string-match-p "bimba\\* ('image')" (bcat-sentence-test--text-of file)))
+        (should (string-match-p (regexp-quote "*Concepts:* /zla ba/ (candra)")
+                                (bcat-sentence-test--text-of (expand-file-name "comm-IX.16-savbh.org" cfolder))))
+        ;; the verse: Sanskrit and Tibetan as one list, after the translations
+        (should (equal '("Sanskrit" "Tibetan" "Translations" "Key concepts")
+                       (bcat-handout-test--headings verse 3)))
+        (should (string-match-p
+                 (regexp-quote (concat "#+LATEX: \\bcatneed{6}\n*** Key concepts\n"
+                                       "*bimba* · *gzugs brnyan* ('image'): the reflected image.\n\n"
+                                       "*sems can* (sattva): sentient beings.\n"))
+                 verse))
+        (should-not (string-match-p "the reflection\\." verse))
+        ;; the commentary: each concept once
+        (should (equal '("Tibetan" "Key concepts") (bcat-handout-test--headings comm 3)))
+        (should (string-match-p
+                 (regexp-quote "*** Key concepts\n/zla ba/ (candra): the moon.\n\n/sems can/ (sattva): beings.\n")
+                 comm))
+        ;; a unit without concepts
+        (should-not (string-match-p "Key concepts" bhasya))
+        ;; Part 2 has none
+        (should-not (string-match-p "Concepts\\|bimba\\* ('image')\\|(candra)\\|(sattva)" part2))
+        (should (bcat-handout-test--targets-resolve text))
+        (let* ((bcat-handout-language "de")
+               (text (plist-get (bcat-handout-text file) :text)))
+          (should (string-match-p "^\\*\\*\\* Schlüsselbegriffe$" text))
+          (should-not (string-match-p "Key concepts\\|Begriffe:" text)))))))
+
+;; ----------------------------------------------------------------------------
 ;; The pages (3.12.)
 ;; ----------------------------------------------------------------------------
 
@@ -1245,7 +1365,8 @@ there is no such item."
 (ert-deftest bcat-handout-single-language-tibetan ()
   "A Tibetan sentence file alone (Tibetisch V) is one unit: in Part 1
 the Tibetan with the translation of the Tibetan — no Sanskrit block —
-and the references; in Part 2 its segments with their snippets."
+and the references, last its key concepts (4.12.); in Part 2 its
+segments with their snippets."
   (bcat-sentence-test--with-source
     (bcat-sentence-test--with-stubs bcat-sentence-test--answer
       (bcat-sentence-test--fetch src))
@@ -1253,7 +1374,8 @@ and the references; in Part 2 its segments with their snippets."
            (part1 (bcat-handout-test--between text "^\\* Reading$" "^\\* ")))
       (should (equal '("Reading" "Philological analysis") (bcat-handout-test--headings text 1)))
       (should (equal '("1 Verse") (bcat-handout-test--headings part1 2)))
-      (should (equal '("Tibetan" "Translations") (bcat-handout-test--headings part1 3)))
+      (should (equal '("Tibetan" "Translations" "Key concepts")
+                     (bcat-handout-test--headings part1 3)))
       (should (string-match-p (regexp-quote "#+begin_verse\nབརྗོད་དུ་མེད་པ་བལྟར་མེད་པ། །\nbrjod du med pa bltar med pa/ /") part1))
       (should (string-match-p "^\\*Translation of the Tibetan:\\* Indescribable and invisible, immutable and uncompounded$" part1))
       (should (string-match-p "^\\*Lindtner 1981:\\* \\[It is also\\] inexpressible" part1))

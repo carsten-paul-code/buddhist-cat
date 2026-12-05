@@ -8,8 +8,10 @@ Padapāṭha-Prüfung (check), die Tabelle, → die Übersetzung des Segments �
 und DIREKT darunter die Schnipsel der Referenzübersetzungen zu diesem
 Segment (snippets; bisher standen sie gesammelt unter „Translations per
 segment“).  Dann, was zum Segment gehört: Wortbildung, Sandhi, Formen,
-Komposita, Struktur, Anmerkung, Begriffe, Unterschiede, der Punkt zur
+Komposita, Struktur, Anmerkung, Unterschiede, der Punkt zur
 Diskussion (discuss), der Verweis in den Kommentar (commentary).
+Die Begriffe (concepts) stehen NICHT hier: seit 4.12. in Teil 1, je
+Einheit einmal als „Key concepts“ (Vorlage handout).
 Unterschiede und Kommentar-Verweis betreffen die Stelle, nicht das eine
 Segment: das Modul lässt sie nur am tibetischen Segment stehen, bei
 mehreren mit demselben Text am letzten (`bcat-handout--once-per-place',
@@ -65,10 +67,6 @@ Beschriftungen: Felder l-… (Sprache des Handouts).
 *{{l-note}}:* {{note}}
 
 {{/note}}
-{{#concepts}}
-*{{l-concepts}}:* {{concepts}}
-
-{{/concepts}}
 {{#differences}}
 *{{l-differences}}:* {{differences}}
 

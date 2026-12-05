@@ -35,11 +35,15 @@
 ;;     stand under the sigla of the document (its sigla file: Lé = Lévi
 ;;     1911, L the edition), not the fetch's — only in print
 ;;     (`bcat-handout--print-sigla').
+;;     Last in a unit of Part 1 (4.12., after reading msa-IX.64.pdf): its
+;;     „Key concepts“ — the concepts the files note at the segments, each
+;;     once per unit (`bcat-handout-key-concepts'); in Part 2 the same
+;;     concept stood at segment after segment, in both languages.
 ;;   Part 2 „Philological analysis“, again per unit: the segments as
 ;;     before — mark, original, table, → translation —, the reference
-;;     snippets of a segment right at the segment, then its grammar,
-;;     concepts, the point to discuss; at the end of a unit what concerns
-;;     the sentence as a whole.
+;;     snippets of a segment right at the segment, then its grammar, the
+;;     point to discuss; at the end of a unit what concerns the sentence
+;;     as a whole.
 ;;   The language of the handout — the target language of the source, or
 ;;     `bcat-handout-language' — governs every fixed label
 ;;     (`bcat-handout--labels'): an English handout had „Satz 136“ and
@@ -131,6 +135,7 @@ the target language of the source (#+TIBETAN_TARGET_LANG)."
      (check . "Check") (word-formation . "Word formation")
      (sandhi . "Sandhi") (forms . "Forms") (compounds . "Compounds")
      (structure . "Structure") (note . "Note") (concepts . "Concepts")
+     (key-concepts . "Key concepts")
      (differences . "Differences") (grammar . "Grammar")
      (rendering . "Tibetan rendering") (hint . "Hint") (lemma . "Lemma")
      (metre . "Metre") (whole . "The sentence as a whole")
@@ -158,6 +163,7 @@ the target language of the source (#+TIBETAN_TARGET_LANG)."
      (check . "Prüfen") (word-formation . "Wortbildung")
      (sandhi . "Sandhi") (forms . "Formen") (compounds . "Komposita")
      (structure . "Struktur") (note . "Anmerkung") (concepts . "Begriffe")
+     (key-concepts . "Schlüsselbegriffe")
      (differences . "Unterschiede") (grammar . "Grammatik")
      (rendering . "Tibetische Wiedergabe") (hint . "Hinweis") (lemma . "Lemma")
      (metre . "Metrum") (whole . "Der Satz im Ganzen")
@@ -478,6 +484,109 @@ segment, not among the translations compared; only for a sentence with
          (mapconcat (lambda (nb) (format "*%s:* %s" (car nb) (string-trim (cdr nb)))) bodies "\n\n"))))
 
 ;; ----------------------------------------------------------------------------
+;; The key concepts of a unit
+;; ----------------------------------------------------------------------------
+
+(defconst bcat-handout--concept-head
+  "\\(\\*[^*\n]+\\*\\|/[^/\n]+/\\)\\(?:[ \t]*(\\([^()\n]*\\))\\)?[ \t]*:"
+  "How a concept begins in the notes of the files: its term in bold or
+italics (the fetch's: „the term in *bold*“; a commentary document's
+/italic/), what stands in parentheses after it — its equivalent in the
+other language, or a gloss —, a colon.")
+
+(defun bcat-handout--concept-plain (text)
+  "TEXT, a term, as two terms are compared: a link as its label, no
+markup, lower case, its blanks as one."
+  (let* ((text (replace-regexp-in-string "\\[\\[[^]\n]*\\]\\[\\([^]\n]*\\)\\]\\]" "\\1" text t))
+         (text (replace-regexp-in-string "\\`[*/]\\|[*/]\\'" "" (string-trim text) t t)))
+    (downcase (string-join (split-string text) " "))))
+
+(defun bcat-handout--concept-equivalents (paren)
+  "The names PAREN, what stands in parentheses after a term, gives its
+concept: the equivalents in the other language („nirmāṇakāya“, „vimukti
+/ mokṣa“), each as `bcat-handout--concept-plain' — none for a gloss in
+quotation marks ('emanation body'): two terms glossed alike are not one
+concept; and none for a remark („as in /mahāmāya/“ — what still has
+markup inside is no name): two concepts with the same turn of phrase are
+not one either."
+  (let ((paren (and paren (string-trim paren))))
+    (unless (or (null paren) (string-empty-p paren)
+                (and (string-match-p "\\`['\"‘’“”„«]" paren) (string-match-p "['\"‘’“”»]\\'" paren)))
+      (cl-remove-if
+       (lambda (name) (or (string-empty-p name) (string-match-p "[*/]" name)))
+       (mapcar (lambda (name)
+                 (bcat-handout--concept-plain
+                  (replace-regexp-in-string "\\`\\(?:Skt\\|Tib\\|Sanskrit\\|Tibetan\\)\\.?:?[ \t]+" "" name t t)))
+               (split-string paren "[ \t]*[,;=][ \t]*\\|[ \t]+/[ \t]+\\|[ \t]+or[ \t]+" t))))))
+
+(defun bcat-handout--concept-entries (text)
+  "TEXT, the concepts noted at one segment, as its entries — a paragraph
+may have several („/rdo rje gdan/ (vajrāsana): … /bdud/ (Māra): …“) —,
+each (:term TERM :paren PAREN :rest REST :keys NAMES): an entry begins
+with `bcat-handout--concept-head' at the start, at the start of a line
+or after the end of a sentence — a word in bold inside a note opens
+none.  What names no term is an entry of its own (:text; its key the
+text)."
+  (let ((text (string-trim (or text ""))) (starts '()) (pos 0))
+    (while (string-match bcat-handout--concept-head text pos)
+      (let ((beg (match-beginning 0)))
+        (if (or (= beg 0)
+                (string-match-p "\\(?:[.!?…;]['\"’”)]*\\|\n\\)[ \t\n]*\\'" (substring text 0 beg)))
+            (progn (push (list beg (match-end 0) (match-string 1 text) (match-string 2 text)) starts)
+                   (setq pos (match-end 0)))
+          (setq pos (1+ beg)))))
+    (setq starts (nreverse starts))
+    (let ((out '())
+          (lead (string-trim (substring text 0 (if starts (car (car starts)) (length text))))))
+      (unless (string-empty-p lead)
+        (push (list :text lead :keys (list (bcat-handout--concept-plain lead))) out))
+      (cl-loop for (start . rest) on starts
+               do (pcase-let ((`(,_beg ,head-end ,term ,paren) start))
+                    (push (list :term term :paren paren
+                                :rest (string-trim (substring text head-end
+                                                              (if rest (car (car rest)) (length text))))
+                                :keys (cons (bcat-handout--concept-plain term)
+                                            (bcat-handout--concept-equivalents paren)))
+                          out)))
+      (nreverse out))))
+
+(defun bcat-handout--concept-text (entry)
+  "ENTRY (`bcat-handout--concept-entries') as it is printed: its term —
+with the terms of the entries merged into it (:more), „*nirmāṇakāya* ·
+*sprul pa'i sku*“ —, what stood in parentheses, its note."
+  (or (plist-get entry :text)
+      (concat (string-join (cons (plist-get entry :term) (reverse (plist-get entry :more))) " · ")
+              (let ((paren (plist-get entry :paren))) (if paren (format " (%s)" paren) ""))
+              ":"
+              (let ((rest (plist-get entry :rest))) (if (string-empty-p rest) "" (concat " " rest))))))
+
+(defun bcat-handout-key-concepts (texts)
+  "The „Key concepts“ of a unit for Part 1 (Carsten 4.12., after reading
+msa-IX.64.pdf: in Part 2 the concepts stood at every segment, the same
+one again and again): TEXTS, the concepts noted at its segments in the
+order of the text, as one list — a paragraph per concept, each concept
+once.  The same concept at several segments or in both languages — two
+entries that share a name, the term or its equivalent in parentheses
+\(`bcat-handout--concept-equivalents') — is one entry: the note of the
+first, under the terms of both.  nil when there is none."
+  (let ((kept '()))
+    (dolist (text texts)
+      (dolist (entry (bcat-handout--concept-entries text))
+        (let ((same (cl-find-if (lambda (k) (cl-intersection (plist-get k :keys) (plist-get entry :keys)
+                                                             :test #'equal))
+                                kept)))
+          (if (not same)
+              (push entry kept)
+            ;; its term beside the first one's, when that does not name it
+            (let ((term (plist-get entry :term)))
+              (when (and term (plist-get same :term)
+                         (not (member (bcat-handout--concept-plain term) (plist-get same :keys))))
+                (plist-put same :more (cons term (plist-get same :more)))))
+            (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
+                                            :test #'equal))))))
+    (and kept (string-join (mapcar #'bcat-handout--concept-text (nreverse kept)) "\n\n"))))
+
+;; ----------------------------------------------------------------------------
 ;; A unit of a sentence file
 ;; ----------------------------------------------------------------------------
 
@@ -580,9 +689,11 @@ is one: there they have their full analysis."
 
 (defconst bcat-handout--segment-fields
   '(gloss-table segment-translation snippets formation-tables sandhi forms compounds
-                structure note concepts differences discuss)
-  "The fields of a segment that are something to read: a segment with
-none of them is not in Part 2.")
+                structure note differences discuss)
+  "The fields of a segment that are something to read in Part 2: a
+segment with none of them is not there.  Its concepts are not among
+them — they stand in Part 1, once per unit (`bcat-handout-key-concepts',
+4.12.).")
 
 (defun bcat-handout--prefix-points (text prefix)
   "TEXT with its points for the discussion — the targets <<point-N>> and
@@ -723,7 +834,8 @@ whole, running-devanagari, running-iast, running-uchen, running-wylie:
 `bcat-handout--verse-p' —, sanskrit-translation, tibetan-translation,
 proposal, references, compared — under the sigla of its document,
 `bcat-handout--print-sigla' —,
-later-commentary) and `analysis', the text of Part 2 (template
+later-commentary, concepts — `bcat-handout-key-concepts') and
+`analysis', the text of Part 2 (template
 handout-analysis); `files', what its analysis is read from ((FILE .
 KIND) …, for the jumps).  `references' is the verse part of the
 reference translations (`bcat-handout--references'); their bhāṣya part
@@ -836,6 +948,12 @@ FILE is no sentence file of a template."
           (references-whole . ,(plist-get refs :whole))
           (compared . ,(bcat-handout--prefix-points (bcat-dossier--filled compared) prefix))
           (later-commentary . ,later)
+          ;; 4.12.: the concepts of its segments, Sanskrit then Tibetan,
+          ;; once per unit
+          (concepts . ,(bcat-handout-key-concepts
+                        (mapcar (lambda (s) (alist-get 'concepts s))
+                                (append (plist-get sides :sanskrit-segments)
+                                        (plist-get sides :tibetan-segments)))))
           (analysis . ,(bcat-dossier--filled (string-trim analysis)))
           (files . ,(delq nil (list (cons file (if lead-skt "skt" "tib"))
                                     (and partner (cons partner-file (if lead-skt "tib" "skt"))))))
@@ -852,6 +970,22 @@ in the old order gives the same)."
   (require 'bcat-commentary)
   (cdr (bcat-commentary--l1-sections (bcat-commentary-doc-text doc))))
 
+(defconst bcat-handout--doc-concepts-regexp
+  "^\\*Concepts:\\*[ \t]*\\(.*\\(?:\n.+\\)*\\)\n?\\(?:[ \t]*\n\\)*"
+  "The paragraph of a commentary document that notes the concepts of a
+segment („*Concepts:* /sku gsum/ (trikāya): …“; template commentary),
+with the blank lines after it; group 1 the concepts.")
+
+(defun bcat-handout--doc-concepts (doc)
+  "The concepts the commentary document DOC notes at its segments, in
+order — for `bcat-handout-key-concepts'."
+  (let ((body (or (cdr (assoc "Philology" (bcat-handout--doc-sections doc))) ""))
+        (out '()) (start 0))
+    (while (string-match bcat-handout--doc-concepts-regexp body start)
+      (push (match-string 1 body) out)
+      (setq start (match-end 0)))
+    (nreverse out)))
+
 (defun bcat-handout--doc-analysis (doc uid lang)
   "Part 2 of the commentary document DOC in the unit UID, in LANG: its
 „* Philology“ one level down — „*** Sentence N“ as a jump target
@@ -859,9 +993,13 @@ ana-UID-N, its segments below —, the labels in the words of LANG.  The
 jump back to the text is the unit's (under its heading; the bar at the
 foot has it on every page): at every sentence it led to the same place,
 the start of the unit — Part 1 has the commentary as a whole — and
-stood twice under the first one (3.12., IX.64 p. 15).  nil without the
-section."
-  (let ((body (bcat-dossier--filled (cdr (assoc "Philology" (bcat-handout--doc-sections doc))))))
+stood twice under the first one (3.12., IX.64 p. 15).  Without the
+concepts of its segments: they stand in Part 1, once per unit (4.12.,
+`bcat-handout--doc-concepts').  nil without the section."
+  (let ((body (bcat-dossier--filled
+               (replace-regexp-in-string
+                bcat-handout--doc-concepts-regexp ""
+                (or (cdr (assoc "Philology" (bcat-handout--doc-sections doc))) "") t t))))
     (when body
       (bcat-handout--localise
        (replace-regexp-in-string
@@ -968,7 +1106,8 @@ for the mark.  nil without sentences."
   "The unit NO of the commentary documents DOCS — a commentator's, or the
 analysed bhāṣya's — in LANG, under TITLE with SIGLA: ITEMS its sentences
 for Part 1 — as a whole, three running blocks (`bcat-handout--running')
-—, the documents' „* Philology“ Part 2, sentence by sentence.  EXTRA:
+—, the documents' „* Philology“ Part 2, sentence by sentence, the
+concepts of their segments its `concepts' for Part 1.  EXTRA:
 further fields (the Sanskrit of a bhāṣya, its hint as `before', set
 before the analysis; its Tibetan as a whole, when it has no sentences of
 its own)."
@@ -983,6 +1122,8 @@ its own)."
        (title . ,title)
        (heading . ,(bcat-handout--heading no title sigla))
        (analysis . ,(bcat-dossier--filled analysis))
+       (concepts . ,(bcat-handout-key-concepts
+                     (cl-loop for doc in docs append (bcat-handout--doc-concepts doc))))
        (docs . ,(mapcar (lambda (doc) (cons doc uid)) docs))
        (dir . ,(and docs (file-name-directory (car docs)))))
      ;; before EXTRA: with sentences the Tibetan of the unit is theirs
