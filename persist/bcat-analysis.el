@@ -428,11 +428,11 @@ hand; after the rules, before the closing lines
   (let ((lang (bcat-analysis--language target)))
     (format "You are a Sanskritist preparing one sentence or verse of a Sanskrit text for a university reading class of experienced Sanskritists; one participant reads Sanskrit only haltingly, so every form is spelled out. Work segment by segment, then on the whole sentence. Use the grammatical terminology of Goldman & Sutherland Goldman, Devavāṇīpraveśikā: Sanskrit terms, with the English equivalent where it helps. Answer with ONE JSON object and nothing else (no prose, no code fence):
 
-{\"segments\": [{\"num\": <segment number>, \"words\": [{\"word\": \"…\", \"lemma\": \"…\", \"formation\": \"…\", \"parts\": \"…\", \"members\": \"…\", \"layers\": [{\"part\": \"…\", \"role\": \"…\", \"phrase\": \"…\"}], \"gloss\": \"…\", \"form\": \"…\"}], \"translation\": \"…\", \"references\": [{\"name\": \"…\", \"text\": \"…\"}], \"shift\": [\"…\"], \"sandhi\": \"…\", \"forms\": [{\"word\": \"…\", \"analysis\": \"…\"}], \"compounds\": [{\"word\": \"…\", \"analysis\": \"…\"}], \"structure\": \"…\", \"note\": \"…\", \"concepts\": \"…\"}], \"grammar\": \"…\", \"translation\": \"…\", %s%s, %s}
+{\"segments\": [{\"num\": <segment number>, \"words\": [{\"word\": \"…\", \"lemma\": \"…\", \"formation\": \"…\", \"parts\": \"…\", \"members\": \"…\", \"layers\": [{\"part\": \"…\", \"role\": \"…\", \"phrase\": \"…\"}], \"gloss\": \"…\", \"form\": \"…\"}], \"translation\": \"…\", \"references\": [{\"name\": \"…\", \"text\": \"…\"}], \"shift\": [\"…\"], \"forms\": [{\"word\": \"…\", \"analysis\": \"…\"}], \"compounds\": [{\"word\": \"…\", \"analysis\": \"…\"}], \"structure\": \"…\", \"note\": \"…\", \"concepts\": \"…\"}], \"grammar\": \"…\", \"translation\": \"…\", %s%s, %s}
 
 Rules:
 - segments: one entry per given segment, same numbers, same order.
-- words: the segment's padapāṭha — the transmitted segment complete and in the same order, every word with all sandhi undone, in pausa form; the members of a compound joined by hyphens (\"mad-vāk\", \"śrīmat-mahā-ānanda-vijṛmbhitam\"). Undo only the sandhi: never change, add or leave out a word, and keep every ending as the text has it (abhinavāyām stays abhinavāyām, vyatiriktatvena stays vyatiriktatvena). Do not join independent words into a compound (yat vakṣyati, not yat-vakṣyati) and do not split a word (yasyāḥ, not yasya āḥ). Resolve an avagraha or a vowel sandhi into the right words, pronouns too (yāsāv = yā asau, not yā sā). Check the resolution: a privative a- or an initial vowel can vanish in sandhi (madvāgaśaktāpi = mad-vāk aśaktā api).
+- words: the segment's padapāṭha — the transmitted segment complete and in the same order, every word with all sandhi undone, in pausa form; the members of a compound joined by hyphens (\"mad-vāk\", \"śrīmat-mahā-ānanda-vijṛmbhitam\"). Undo only the sandhi: never change, add or leave out a word, and keep every ending as the text has it (abhinavāyām stays abhinavāyām, vyatiriktatvena stays vyatiriktatvena). Do not join independent words into a compound (yat vakṣyati, not yat-vakṣyati) and do not split a word (yasyāḥ, not yasya āḥ). Resolve an avagraha or a vowel sandhi into the right words, pronouns too (yāsāv = yā asau, not yā sā). Check the resolution: a privative a- or an initial vowel can vanish in sandhi (madvāgaśaktāpi = mad-vāk aśaktā api). The tool works out the sandhi of every junction from the transmitted text and this padapāṭha, and names every junction it cannot find in the text — so each word stands with its own ending as the text has it, never as a bare stem (svābhāvikaḥ atha, not svābhāvika atha), and there is no field for the sandhi.
 - lemma: the dictionary form — a nominal's stem (\"aśakta\", \"niyantraṇa\", \"vāc\"), a verb's prefixes and √root (\"ud-√las\"), a compound's members as stems joined by hyphens (\"mad-vāc\", \"śrīmat-mahā-ānanda-vijṛmbhita\"); an indeclinable as it stands.
 - formation: how the word is built — prefixes, √root, suffix: \"a-√śak-ta\", \"ni-√yantr-ana\", \"ud-√las\"; for a compound its members separated by \" · \", each with its formation (\"śrī-mat · mahā · ā-√nand-a · vi-√jṛmbh-ita\"); \"—\" for indeclinables and pronouns.
 - parts: the meaning of each part of the formation in one or two words, in the same order, separated by \" · \", a root with its gaṇa number: \"a- not · √śak (5) be able · -ta ppp\"; \"\" when formation is \"—\".
@@ -443,7 +443,6 @@ Rules:
 - translation (segment): this segment's part of your translation; the parts read in order form the sentence translation. Give key terms with the Sanskrit in parentheses, e.g. \"incapable (aśakta)\".
 - references (segment): for every reference translation given, the part that corresponds to this segment, quoted verbatim (keep its brackets; not its notes); name: the full name as given under Reference translations, never a siglum. Mark with org bold *…* ONLY passages that shift the meaning against the Sanskrit or against your reading; stylistic variation is not marked.
 - shift: one line for each translator whose part has a marked passage, beginning with the translator's name: \"Dyczkowski 2023: niyantraṇa as a restriction on the reader's understanding\"; [] when nothing is marked — never a line for a translator without marks.
-- sandhi: every junction of the segment resolved as it stands in the transmitted text (yanniyantraṇam = yat niyantraṇam: t before a nasal → n; no junction or visarga that the text does not have), separated by \" · \": \"madvāg aśaktā: final -k voiced before a vowel → -g · aśaktā + api → aśaktāpi (ā + a → ā)\"; internal sandhi of a prefix where it changes the form (\"ud + laset → ullaset (d + l → ll)\").
 - forms: one entry per declined or conjugated word (none for indeclinables), word as in words. Nominals: stem with gender and stem class, vibhakti and vacana with the English (\"prathamā vibhakti ekavacana (nom. sg.)\"), function. Verbs: √root with gaṇa number, gaṇa name, pada and the 3rd sg. present (\"√las (1, bhvādi, P: lasati)\"), lakāra with the English, pada, puruṣa and vacana with the English (\"prathamapuruṣa ekavacana (3rd sg.)\" — prathama puruṣa is the 3rd person), the present stem. Participles and other kṛdanta: their name and suffix (\"bhūte kṛdanta (ppp., kta)\", \"tvānta/lyabanta (gerund)\", \"tumanta (infinitive)\"). Taddhita derivatives: base and suffix, with vṛddhi or guṇa where it occurs.
 - imperative in -tāt: forms like sphuratāt, vikasatāt, saṃsphuratāt, jīvatāt, bhavatāt are imperative (loṭ) 2nd/3rd sg. parasmaipada in -tāt, which replaces -tu/-hi in a benediction (āśiṣi, Pāṇini 7.1.35 tuhyos tātaṅ āśiṣy anyatarasyām); function a wish, „may it …“. In forms, formation and parts decompose it as present stem + -tāt: sphura- + -tāt (\"√sphur-a-tāt\"), vi-kasa- + -tāt (\"vi-√kas-a-tāt\"); form \"ipv. 3 sg. P\" (or 2 sg.). It is never a participle, an ablative ending, a \"Vedic optative\" or the āśīrliṅ (precative, -yāt).
 - compounds: one entry per compound — the samāsa type and the vigraha with its meaning: \"ṣaṣṭhī tatpuruṣa: mama vāk „my speech“\"; for longer compounds the inner structure; [] when there is none.
@@ -3533,22 +3532,64 @@ yā sā, yat-vakṣyati) change too few letters to show."
                                    (and extra (concat in-padapatha (string-join extra ", ")))))
                    " · ")))))))
 
-(defun bcat-analysis-with-padapatha-checks (context &optional lang)
+(declare-function bcat-sandhi-line "bcat-sandhi" (samhita padapatha &optional lang))
+(declare-function bcat-sandhi-unverified "bcat-sandhi" (samhita padapatha))
+
+(defconst bcat-analysis--junction-check-words
+  '(("de" . "Fugen nicht am Text gefunden (Padapāṭha prüfen): ")
+    ("en" . "Junctions not found in the text (check the padapāṭha): "))
+  "The opening of what the check line says of junctions the text does
+not bear out (`bcat-sandhi-unverified'), by language.")
+
+(defun bcat-analysis--segment-analysed-p (seg)
+  "Non-nil when the segment SEG of a context has an analysis — a
+translation, forms or a structure —, not only its text (the rump of
+C-c u A)."
+  (cl-some (lambda (key)
+             (let ((value (alist-get key seg)))
+               (and (stringp value) (not (string-blank-p value)))))
+           '(segment-translation translations forms compounds structure)))
+
+(defun bcat-analysis-with-padapatha-checks (context &optional lang target)
   "CONTEXT with each Sanskrit segment that has a padapāṭha and its text
 \(`segments', `sanskrit-segments') checked: `padapatha-check' set to
 what `bcat-analysis-padapatha-check' finds (in LANG, by default German),
 or removed — the line under ⟦N⟧ comes and goes with the bold line
-\(16.11.)."
+\(16.11.).  5.12.: and its `sandhi' worked out from the two
+\(`bcat-sandhi-line', the rules in TARGET, by default English; „—“ where
+the text changes nothing) — whatever the answer or the file said; not in
+a rump, whose padapāṭha is still the text —, the
+junctions the text does not bear out named in the check line
+\(`bcat-sandhi-unverified')."
+  (require 'bcat-sandhi nil t)
   (mapcar (lambda (entry)
             (if (and (memq (car-safe entry) '(segments sanskrit-segments)) (listp (cdr entry)))
                 (cons (car entry)
                       (mapcar (lambda (seg)
                                 (if (and (consp seg) (consp (car seg))
                                          (alist-get 'padapatha seg) (alist-get 'samhita seg))
-                                    (let ((c (bcat-analysis-padapatha-check (alist-get 'samhita seg)
-                                                                            (alist-get 'padapatha seg) lang))
-                                          (rest (assq-delete-all 'padapatha-check (copy-alist seg))))
-                                      (if c (cons (cons 'padapatha-check c) rest) rest))
+                                    (let* ((samhita (alist-get 'samhita seg))
+                                           (padapatha (alist-get 'padapatha seg))
+                                           (computed (fboundp 'bcat-sandhi-line))
+                                           (unverified (and computed (stringp samhita) (stringp padapatha)
+                                                            (bcat-sandhi-unverified samhita padapatha)))
+                                           (c (string-join
+                                               (delq nil
+                                                     (list (bcat-analysis-padapatha-check samhita padapatha lang)
+                                                           (and unverified
+                                                                (concat (cdr (or (assoc lang bcat-analysis--junction-check-words)
+                                                                                 (assoc "de" bcat-analysis--junction-check-words)))
+                                                                        (string-join unverified ", ")))))
+                                               " · "))
+                                           (rest (assq-delete-all 'padapatha-check (copy-alist seg)))
+                                           (rest (if (and computed (stringp samhita) (stringp padapatha)
+                                                          ;; a rump has no padapāṭha of its own yet
+                                                          (bcat-analysis--segment-analysed-p seg))
+                                                     (cons (cons 'sandhi (or (bcat-sandhi-line samhita padapatha (or target "en"))
+                                                                             "—"))
+                                                           (assq-delete-all 'sandhi rest))
+                                                   rest)))
+                                      (if (string-empty-p c) rest (cons (cons 'padapatha-check c) rest)))
                                   seg))
                               (cdr entry)))
               entry))

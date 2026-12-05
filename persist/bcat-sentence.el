@@ -841,7 +841,9 @@ followed by the file's own sections (`own-sections' in CONTEXT, from
 `bcat-sentence--keep') unchanged — the template does not know them.  A
 section the template writes itself (* Bhāṣya, a commentary's * Sentence
 258) is no own section."
-  (let* ((context (bcat-analysis-with-padapatha-checks context))
+  (let* ((context (bcat-analysis-with-padapatha-checks
+                   ;; 5.12.: the sandhi worked out, its rules in the language of the class
+                   context nil (bcat-sentence-target-language source-file)))
          ;; 5.12.: no field of the JSON named in what the analysis wrote
          (context (bcat-analysis-context-for-print context))
          ;; 18.11.: Word Formation open unless the option says folded

@@ -90,7 +90,7 @@
 (declare-function bcat-export--view-context "bcat-export" (context &optional template))
 (declare-function bcat-export--title "bcat-export" (file))
 (declare-function bcat-export--latex-escape "bcat-export" (s))
-(declare-function bcat-analysis-with-padapatha-checks "bcat-analysis" (context &optional lang))
+(declare-function bcat-analysis-with-padapatha-checks "bcat-analysis" (context &optional lang target))
 (declare-function bcat-commentary-sources "bcat-commentary" (source-file))
 (declare-function bcat-commentary-bhasya-p "bcat-commentary" (commentary-source))
 (declare-function bcat-commentary-doc-text "bcat-commentary" (doc))
@@ -646,7 +646,7 @@ when FILE is no sentence file of a template."
         (let ((template (plist-get read :template)))
           (list :template template :source (plist-get read :source)
                 :context (bcat-export--view-context
-                          (bcat-analysis-with-padapatha-checks (plist-get read :context) lang)
+                          (bcat-analysis-with-padapatha-checks (plist-get read :context) lang lang)
                           template)))))))
 
 (defun bcat-handout--sigla-printer (parts renamed source)

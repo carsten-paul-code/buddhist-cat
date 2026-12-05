@@ -111,7 +111,7 @@ Sandhi, Forms and Compounds per segment, a „→“ line per translator."
 
 (ert-deftest bcat-analysis-sanskrit-prompts ()
   "Sanskrit system prompt: the JSON contract (padapāṭha words with
-formation, parts, gloss, form; sandhi, forms, compounds), the
+formation, parts, gloss, form; forms, compounds), the
 Devavāṇīpraveśikā terminology (prathama puruṣa = 3rd person), the
 escaping rule, the target language; user prompt: context, every
 segment as transmitted, the references."
@@ -123,7 +123,7 @@ segment as transmitted, the references."
                '(("Dyczkowski 2023" . "Although my speech"))
                '("Abhinavagupta, Tantrāloka"))))
     (dolist (key '("\"words\"" "\"lemma\"" "\"formation\"" "\"parts\"" "\"gloss\"" "\"form\""
-                   "\"sandhi\"" "\"forms\"" "\"compounds\"" "\"shift\"" "\"structure\""
+                   "\"forms\"" "\"compounds\"" "\"shift\"" "\"structure\""
                    "\"grammar\"" "\"units\""))
       (should (string-match-p (regexp-quote key) sys)))
     (should (string-match-p "Devavāṇīpraveśikā" sys))
@@ -137,7 +137,8 @@ segment as transmitted, the references."
     ;; line; a sandhi said to be written apart that the text joins.
     (should (string-match-p "at most 30 characters" sys))
     (should (string-match-p "never a line for a translator without marks" sys))
-    (should (string-match-p "as it stands in the transmitted text" sys))
+    ;; 5.12.: the sandhi is the tool's (`bcat-sandhi-line')
+    (should-not (string-match-p "as it stands in the transmitted text" sys))
     (should (string-match-p "in English" sys))
     (should (string-match-p "in German" (bcat-analysis-sanskrit-system-prompt "de")))
     (should (string-match-p "\\`Abhinavagupta, Tantrāloka" user))
@@ -886,6 +887,57 @@ own stay (an English \"…\"); a „ nothing closes in its line stays."
     (should (equal "/anuttara/ „das Höchste“: so." (alist-get 'subject overview)))
     (should (equal '("„eins“ und „zwei“" "offen „ohne Ende\nneue Zeile \"x\"") (alist-get 'steps overview)))
     (should (eql 1 (alist-get 'num (car (alist-get 'segments parsed)))))))
+
+(ert-deftest bcat-analysis-sandhi-from-the-text ()
+  "5.12. (Prüfung der Handouts MSA IX.64/65, Ursache 2: „kāyaiḥ tu:
+visarga before voiced stop → ḥ retained“ beside the text's kāyaistu): the
+Sandhi line of a Sanskrit segment is worked out from its text and its
+padapāṭha (`bcat-sandhi-line') wherever a file is set — whatever the
+answer or the file said before; „—“ where the text changes nothing.  A
+junction the text does not bear out stands in the check line under ⟦N⟧;
+a segment without text or padapāṭha keeps what it has, and so does the
+rump of C-c u A (no analysis yet: its padapāṭha is still the text)."
+  (let* ((context
+          `((segments
+             ((num . 311) (samhita . "tribhiḥ kāyaistu vijñeyo buddhānāṃ kāyasaṃgrahaḥ /")
+              (padapatha . "tribhiḥ kāyaiḥ tu vijñeyaḥ buddhānām kāya-saṃgrahaḥ /")
+              (structure . "S") (sandhi . "kāyaiḥ tu: visarga before voiced stop → ḥ retained"))
+             ((num . 312) (samhita . "tribhiḥ kāyaiḥ") (padapatha . "tribhiḥ kāyaiḥ")
+              (structure . "S") (sandhi . "tribhiḥ kāyaiḥ: no change"))
+             ((num . 313) (samhita . "svābhāviko 'tha sāṃbhogyaḥ")
+              (padapatha . "svābhāvika atha sāṃbhogyaḥ") (structure . "S") (sandhi . "x"))
+             ((num . 314) (structure . "S") (sandhi . "the answer's"))
+             ;; a rump: the text alone, its padapāṭha still the text
+             ((num . 315) (samhita . "kāyaistu") (padapatha . "kāyaistu") (sandhi . "")))))
+         (segs (alist-get 'segments (bcat-analysis-with-padapatha-checks context nil "en")))
+         (german (alist-get 'segments (bcat-analysis-with-padapatha-checks context nil "de"))))
+    (should (equal (concat "kāyaiḥ + tu → kāyais tu (-ḥ before t → -s) · "
+                           "vijñeyaḥ + buddhānām → vijñeyo buddhānām (-aḥ before a voiced consonant → -o) · "
+                           "buddhānām + kāya → buddhānāṃ kāya (-m before a consonant → -ṃ)")
+                   (alist-get 'sandhi (nth 0 segs))))
+    (should (string-match-p (regexp-quote "(-ḥ vor t → -s)") (alist-get 'sandhi (nth 0 german))))
+    (should-not (alist-get 'padapatha-check (nth 0 segs)))
+    (should (equal "—" (alist-get 'sandhi (nth 1 segs))))
+    ;; the padapāṭha left an ending out: no rule makes svābhāviko of it
+    (should (string-match-p (regexp-quote "Fugen nicht am Text gefunden (Padapāṭha prüfen): svābhāvika + atha")
+                            (alist-get 'padapatha-check (nth 2 segs))))
+    (should (string-match-p
+             (regexp-quote "Junctions not found in the text (check the padapāṭha): svābhāvika + atha")
+             (alist-get 'padapatha-check
+                        (nth 2 (alist-get 'segments (bcat-analysis-with-padapatha-checks context "en" "en"))))))
+    (should (equal "the answer's" (alist-get 'sandhi (nth 3 segs))))
+    (should (equal "" (alist-get 'sandhi (nth 4 segs))))
+    ;; the context given is not changed
+    (should (equal "x" (alist-get 'sandhi (nth 2 (alist-get 'segments context)))))))
+
+(ert-deftest bcat-analysis-sanskrit-prompt-asks-for-no-sandhi ()
+  "5.12.: the Sanskrit request no longer asks for the sandhi of a segment
+— the tool works the junctions out from the text and the padapāṭha, and
+says so where it asks for the padapāṭha."
+  (let ((sys (bcat-analysis-sanskrit-system-prompt "en")))
+    (should-not (string-match-p (regexp-quote "\"sandhi\"") sys))
+    (should-not (string-match-p "^- sandhi:" sys))
+    (should (string-match-p "works out the sandhi of every junction from the transmitted text and this padapāṭha" sys))))
 
 (ert-deftest bcat-analysis-read-names-no-field ()
   "5.12. (Prüfung der Handouts MSA IX.64/65, Ursache 5): a note of the

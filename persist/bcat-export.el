@@ -1473,7 +1473,8 @@ a pdf template.  A commentary document: `bcat-export-commentary-views'."
           (unless (plist-get read :error)
             (let* ((context (bcat-export--view-context
                              ;; 16.11.: „Prüfen:“ in the PDF as in the file
-                             (bcat-analysis-with-padapatha-checks (plist-get read :context))
+                             (bcat-analysis-with-padapatha-checks
+                              (plist-get read :context) nil (bcat-sentence-target-language source))
                              template))
                    ;; 5.12.: „Worum es geht“ under the sigla of the document
                    (context (if (bcat-export--filled-p (alist-get 'overview context))
