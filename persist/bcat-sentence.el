@@ -1895,6 +1895,17 @@ or nil."
           (goto-char (point-min))
           (read (current-buffer)))))))
 
+(defun bcat-sentence--report-wording (file label &rest answers)
+  "Name what `bcat-analysis-wording-findings' finds in ANSWERS, the parsed
+answers written to FILE: a message each, beginning with LABEL (\"Satz
+137\"), and the step :wording of FILE's status line.  Returns the
+findings.  5.12."
+  (let ((found (apply #'bcat-analysis-wording-findings answers)))
+    (when found
+      (dolist (f found) (message "%s: %s" label f))
+      (bcat-status-step file :wording (concat "Text prüfen: " (string-join found "; "))))
+    found))
+
 (defun bcat-sentence--write-fetched (file sentence source-file refs parsed &optional tibetan)
   "Write the template FILE of SENTENCE built from Claude's answer PARSED
 — and for a bilingual sentence from TIBETAN, the answer of the Tibetan
@@ -1912,6 +1923,9 @@ compared are REFS as sent, marked from the answer's segment parts."
         (message "Satz %s: Wörter mit fremden Schriftzeichen — %s"
                  (plist-get sentence :sent-num) (string-join mixed ", "))
         (bcat-status-step file :script (concat "Zeichen prüfen: " (string-join mixed ", ")))))
+    ;; 5.12.: a statement taken back in the same breath is named too
+    (bcat-sentence--report-wording file (format "Satz %s" (plist-get sentence :sent-num))
+                                   parsed tibetan)
     ;; 20.11.: what the answer says against the outline
     (bcat-sentence--outline-report file sentence source-file parsed)))
 
@@ -1930,6 +1944,7 @@ answer has one (3.12.), else the Sanskrit answer's.  Returns the file."
          ;; The Tibetan sentence's own number (MSA: 64 for the Sanskrit 36).
          (other (bcat-sentence--parallel-sentence n source-file))
          (tfile (bcat-sentence-partner-file n source-file)))
+    (bcat-sentence--report-wording tfile (format "Satz %s" (plist-get other :sent-num)) tibetan)
     (bcat-sentence--write-analysed
      tfile (plist-get other :sent-num) (plist-get other :segs) parallel
      (lambda (base)

@@ -925,7 +925,8 @@ the JSON named (`bcat-analysis-without-field-names')."
                               (bcat-analysis--close-quotes object)))
 
 (defconst bcat-analysis--print-rule-list
-  '("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“).")
+  '("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“)."
+    "- Write your final judgement only, and never correct yourself in the text (no „bhūte kṛdanta — actually gdv.“, no „or rather“): decide before you write. Where two analyses stay possible, name both and say which you prefer and why.")
   "The rules for what stands in print — one wording for every analysis
 \(Tibetan, Sanskrit, the Tibetan of a pair, the commentary), each a line
 of the prompts' rules.  5.12. (Prüfung der Handouts MSA IX.64/65).")
@@ -934,6 +935,78 @@ of the prompts' rules.  5.12. (Prüfung der Handouts MSA IX.64/65).")
   "The lines of `bcat-analysis--print-rule-list' for a system prompt,
 each ending its line."
   (concat (string-join bcat-analysis--print-rule-list "\n") "\n"))
+
+(defconst bcat-analysis--self-correction-regexp
+  (concat "\\(?:[—–(;:]\\|--\\)[ \t\n]*"
+          (regexp-opt '("actually" "or rather" "more correctly" "correction:"
+                        "vielmehr" "richtiger" "besser gesagt" "Korrektur:"))
+          "\\(?:[^[:alpha:]]\\|\\'\\)")
+  "A statement taken back in the same breath: a dash, a parenthesis, a
+semicolon or a colon, and then the word that takes it back.  Narrow on
+purpose — „actually“ inside a clause is none, and German „eigentlich“
+\(„wörtlich“) is not in the list.")
+
+(defconst bcat-analysis--quoted-keys '(references)
+  "The fields of an answer that quote others word for word — not the
+answer's own wording.")
+
+(defun bcat-analysis--self-correction-at (text start)
+  "The clause of TEXT around the self-correction matched at START (the
+match data of `bcat-analysis--self-correction-regexp' still set): from
+the beginning of its clause — at most fifty characters back — to the end
+of what is taken back."
+  (let* ((open (aref text start))
+         (after (match-end 0))
+         (from (let ((pos (max 0 (- start 50)))
+                     (cut nil))
+                 (while (and (string-match "[.:;!?][ \n]+" text pos)
+                             (<= (match-end 0) start))
+                   (setq cut (match-end 0)
+                         pos (match-end 0)))
+                 (or cut
+                     (if (> start 50)
+                         ;; in the middle of a long clause: from a word's beginning
+                         (let ((sp (string-match "[ \n]" text (- start 50))))
+                           (if (and sp (< sp start)) (1+ sp) (- start 50)))
+                       0))))
+         (to (if (eq open ?\()
+                 (let ((close (string-match ")" text after)))
+                   (if (and close (< (- close after) 80)) (1+ close)
+                     (min (length text) (+ after 40))))
+               (let ((stop (string-match "[,;„“\"\n]" text after)))
+                 (min (or stop (length text)) (+ after 40))))))
+    (string-trim (substring text from to) nil "[ \t\n.]+")))
+
+(defun bcat-analysis-self-corrections (parsed)
+  "The places in the own texts of the answer PARSED where a statement is
+taken back in the same breath, each as its clause, in the order found.
+5.12. (Prüfung der Handouts MSA IX.64/65): „bhūte kṛdanta — actually
+gdv.“ stood in print.  What an answer quotes from others
+\(`bcat-analysis--quoted-keys') is not looked at."
+  (let ((found '())
+        (case-fold-search t))
+    (bcat-analysis--map-strings
+     (lambda (text)
+       (let ((pos 0))
+         (while (string-match bcat-analysis--self-correction-regexp text pos)
+           (let ((start (match-beginning 0)))
+             (setq pos (match-end 0))
+             (let ((clause (bcat-analysis--self-correction-at text start)))
+               (unless (member clause found) (push clause found))))))
+       text)
+     parsed bcat-analysis--quoted-keys)
+    (nreverse found)))
+
+(defun bcat-analysis-wording-findings (&rest answers)
+  "What to look at in the texts of ANSWERS (parsed answers; nil ones are
+skipped) before they are printed — lines in German for a message and
+the status of a fetch, nil when there is nothing.  Nothing is changed:
+the file has the text as it came."
+  (let ((own (delete-dups (apply #'append (mapcar #'bcat-analysis-self-corrections answers)))))
+    (delq nil
+          (list (and own
+                     (concat "Selbstkorrektur im Text: "
+                             (mapconcat (lambda (c) (format "„%s“" c)) own ", ")))))))
 
 (defun bcat-analysis-mixed-script-words (parsed)
   "The words in the texts of the answer PARSED that mix Latin letters

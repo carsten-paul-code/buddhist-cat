@@ -976,6 +976,42 @@ the Sanskrit and the bilingual Tibetan request alike, in one wording."
       ;; the closing line stays the last
       (should (string-match-p "Never mention yourself\\.\\'" prompt)))))
 
+;; --- a statement taken back in the same breath (5.12.) ---
+
+(ert-deftest bcat-analysis-self-corrections ()
+  "5.12. (Prüfung der Handouts MSA IX.64/65, Ursache 5): „bhūte kṛdanta —
+actually gdv.“ stood in print — a statement taken back in the same
+breath.  Such places in the answer's own texts are found, each as the
+clause it stands in; the wording of a reference translation is none,
+nor is the word inside a clause."
+  (let ((parsed '((segments . (((num . 305)
+                                (note . "jñeya: bhūte kṛdanta — actually gdv. of √jñā, „to be known“.")
+                                (references . (((name . "Thurman 2004")
+                                                (text . "It is — actually — a great art.")))))
+                               ((num . 306)
+                                (note . "The reading is actually attested in both witnesses."))))
+                  (grammar . "veditavyaḥ: finite predicate (or rather: gerundive as predicate)."))))
+    (should (equal '("bhūte kṛdanta — actually gdv. of √jñā"
+                     "finite predicate (or rather: gerundive as predicate)")
+                   (bcat-analysis-self-corrections parsed)))
+    (should (equal '("Selbstkorrektur im Text: „bhūte kṛdanta — actually gdv. of √jñā“, „finite predicate (or rather: gerundive as predicate)“")
+                   (bcat-analysis-wording-findings parsed nil)))
+    (should-not (bcat-analysis-self-corrections '((grammar . "A plain statement."))))
+    (should-not (bcat-analysis-wording-findings '((grammar . "A plain statement."))))
+    (should-not (bcat-analysis-self-corrections nil))))
+
+(ert-deftest bcat-analysis-prompts-ask-for-no-self-correction ()
+  "5.12.: every analysis is told to write its final judgement only — the
+Tibetan, the Sanskrit, the bilingual Tibetan request and the commentary,
+in one wording."
+  (require 'bcat-commentary)
+  (let ((rule "never correct yourself in the text"))
+    (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                          (bcat-analysis-sanskrit-system-prompt "en")
+                          (bcat-analysis-tibetan-system-prompt "en" t)
+                          (bcat-commentary-system-prompt "en")))
+      (should (string-match-p rule prompt)))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G

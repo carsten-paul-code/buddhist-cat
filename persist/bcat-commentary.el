@@ -1372,7 +1372,11 @@ or — all parts in — the run ends (`bcat-commentary--finish')."
     (when run
       (let* ((read (bcat-analysis-read response)))
         (if (car read)
-            (setq run (plist-put run :answers (cons (cons k (car read)) (plist-get run :answers))))
+            (progn
+              (setq run (plist-put run :answers (cons (cons k (car read)) (plist-get run :answers))))
+              ;; 5.12.: what to look at in the part's own texts
+              (bcat-sentence--report-wording
+               doc (format "Kommentar %s, Teil %d" (file-name-nondirectory doc) k) (car read)))
           (let ((path (bcat-analysis-keep-response doc response)))
             (message "C-c u G: Kommentar %s, Teil %d nicht lesbar (%s) — Antwort: %s"
                      (file-name-nondirectory doc) k (cdr read) path))

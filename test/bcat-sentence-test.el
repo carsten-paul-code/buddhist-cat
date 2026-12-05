@@ -1081,6 +1081,20 @@ fetched as before."
             (should (string-match-p (concat "^#\\+CAT_REVIEWED_BEFORE: " (regexp-quote (concat ".reviewed/" (car copies))) "$")
                                     (bcat-sentence-test--text-of file)))))))))
 
+(ert-deftest bcat-sentence-fetch-reports-self-corrections ()
+  "5.12. (Prüfung MSA IX.64/65: „bhūte kṛdanta — actually gdv.“ in
+print): the status of the fetch names the places where the answer takes
+a statement back in the same breath; the file has the text as it came."
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--create src)
+    (bcat-sentence-test--with-stubs
+        (replace-regexp-in-string "\"gloss\": \"invisible\""
+                                  "\"gloss\": \"invisible\", \"note\": \"a noun — actually an adjective\""
+                                  bcat-sentence-test--answer t t)
+      (bcat-sentence-test--fetch src)
+      (let ((status (with-current-buffer bcat-status-buffer-name (buffer-string))))
+        (should (string-match-p "Text prüfen: Selbstkorrektur im Text: „a noun — actually an adjective“" status))))))
+
 (ert-deftest bcat-sentence-fetch-reports-foreign-letters ()
   "20.11. (Tantrāloka-Sitzung: after a fetch TĀ 1012 read „kalayет“ —
 Cyrillic е and т in a Sanskrit word; „Eine Prüfung auf fremde
