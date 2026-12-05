@@ -370,17 +370,64 @@ order, without the marks of `bcat-handout-reference-parts'."
                            (bcat-handout--paragraphs body)))
      "\n\n")))
 
-(defun bcat-handout--sigla-known-p (text known)
+(defconst bcat-handout--sigla-list "^- \\([^\n]+?\\) ::"
+  "A list of sigla in the points for the discussion: the term of a
+reading, „- L, Lé :: …“.")
+
+(defun bcat-handout--list-name (item names)
+  "The one of NAMES — the names of the references of a sentence — that
+ITEM of a list of sigla names: itself, or the reference meant by a name
+without its qualifier (`bcat-analysis-reference-meant').  nil for a
+siglum."
+  (if (member item names) item (bcat-analysis-reference-meant item names)))
+
+(defun bcat-handout--list-items (list)
+  "The items of LIST, a list of sigla, „C, D, Dharmachakra 2014 (verse)“."
+  (split-string list "[ \t]*,[ \t]*" t "[ \t]+"))
+
+(defun bcat-handout--sigla-known-p (text known &optional names)
   "Non-nil when every siglum in the lists of sigla of TEXT — the terms
-of its readings, „- L, Lé :: …“ — is one of KNOWN."
+of its readings, „- L, Lé :: …“ — is one of KNOWN.  A name of NAMES in
+such a list is known too (5.12., MSA IX.64: „C, D, P, Dharmachakra 2014
+\(verse), Padmakara 2018 (verse) ::“ — the answer named two of its sigla
+once more)."
   (let ((case-fold-search nil) (start 0) (ok t))
-    (while (and ok (string-match "^- \\([^\n]+?\\) ::" text start))
+    (while (and ok (string-match bcat-handout--sigla-list text start))
       (setq start (match-end 0))
-      (dolist (siglum (split-string (match-string 1 text) "[, \t]+" t))
-        (unless (member siglum known) (setq ok nil))))
+      (dolist (item (bcat-handout--list-items (match-string 1 text)))
+        (unless (or (bcat-handout--list-name item names)
+                    (cl-every (lambda (siglum) (member siglum known))
+                              (split-string item "[ \t]+" t)))
+          (setq ok nil))))
     ok))
 
-(defun bcat-handout--print-sigla (text names renamed source)
+(defun bcat-handout--list-sigla (text sigla names)
+  "TEXT with every list of sigla (`bcat-handout--sigla-list') in sigla
+alone: a name of NAMES in it is its siglum of SIGLA ((NAME . SIGLUM)
+…), and a siglum stands once — „C, D, P, Dharmachakra 2014 (verse),
+Padmakara 2018 (verse)“ is „C, D, P“.  Only the lists: a name in
+running text stays.  TEXT itself when no list names a reference."
+  (let ((case-fold-search nil) (start 0) (out '()) (changed nil))
+    (while (string-match bcat-handout--sigla-list text start)
+      (let* ((beg (match-beginning 1)) (end (match-end 1))
+             (items (bcat-handout--list-items (match-string 1 text)))
+             (new (delete-dups
+                   (mapcar (lambda (item)
+                             (let ((name (bcat-handout--list-name item names)))
+                               (or (and name (cdr (assoc name sigla))) item)))
+                           items))))
+        (push (substring text start beg) out)
+        (if (equal new items)
+            (push (substring text beg end) out)
+          (setq changed t)
+          (push (string-join new ", ") out))
+        (setq start end)))
+    (if (not changed)
+        text
+      (push (substring text start) out)
+      (apply #'concat (nreverse out)))))
+
+(defun bcat-handout--print-sigla (text names renamed source &optional points)
   "TEXT — the points for the discussion of a sentence file — under the
 sigla of its document (3.12., MSA IX.64: „L, Lé :: L: … / Lé: …“ under
 a heading with L = Lévi 1907, the edition).  The sigla in TEXT are the
@@ -388,11 +435,18 @@ fetch's, made from the names of its references (`bcat-analysis-sigla'):
 NAMES, as the sentence file has them, in its order.  The document of
 SOURCE may have sigla of its own (`bcat-sentence-sigla': Lé = Lévi
 1911, L taken) — then every siglum is exchanged for the one its
-reference has there, under its name of now (RENAMED ((OLD . NEW) …)).
+reference has there, under its name of now (RENAMED ((OLD . NEW) …));
+a list of sigla that names a reference has its siglum
+\(`bcat-handout--list-sigla').
 Only for print: the file keeps the fetch's, and a fetch asks as before.
 TEXT itself when the document has none — and when a list of sigla in
 TEXT has one that NAMES does not give: the references are not those of
-the fetch, and nothing is guessed."
+the fetch, and nothing is guessed.
+With POINTS, TEXT is a line that names the readings of those points —
+„Discuss:“ at a segment, the decisions of the sentence (5.12., MSA
+IX.64–65: they stood under the fetch's sigla beside points under the
+document's): the lists of POINTS say whether the sigla are the
+fetch's."
   (let ((own (and text names (bcat-sentence-sigla source))))
     (if (not own)
         text
@@ -400,9 +454,10 @@ the fetch, and nothing is guessed."
              (new (bcat-analysis-sigla
                    (mapcar (lambda (name) (or (cdr (assoc name renamed)) name)) names)
                    (plist-get own :declared) (plist-get own :reserved))))
-        (if (bcat-handout--sigla-known-p text (cons "C" (mapcar #'cdr old)))
+        (if (bcat-handout--sigla-known-p (or points text) (cons "C" (mapcar #'cdr old)) names)
             (bcat-analysis-replace-sigla
-             text (cl-mapcar (lambda (o n) (cons (cdr o) (cdr n))) old new))
+             (bcat-handout--list-sigla text old names)
+             (cl-mapcar (lambda (o n) (cons (cdr o) (cdr n))) old new))
           text)))))
 
 (defun bcat-handout--references (current parts)
@@ -690,7 +745,7 @@ count their points from 1."
       text
     (replace-regexp-in-string "\\(<<\\|\\[\\[\\)point-\\([0-9]+\\)" (concat "\\1" prefix "point-\\2") text t)))
 
-(defun bcat-handout--segments (items kind prefix &optional renamed)
+(defun bcat-handout--segments (items kind prefix &optional renamed sigla)
   "ITEMS, the segments of one language of a sentence file, as the
 template handout-segment sets them: each with its jump `target'
 \(KIND-N: skt-305, tib-495), the `original' line of a Sanskrit segment
@@ -698,20 +753,24 @@ template handout-segment sets them: each with its jump `target'
 padapāṭha check as `check', its reference `snippets'
 \(`bcat-handout-snippets', RENAMED the names of its file to put right),
 the jump of its „Discuss:“ line to the point of its file (PREFIX,
-`bcat-handout--prefix-points').  Only the segments with something to
-read."
+`bcat-handout--prefix-points') — the line under the sigla of that point
+\(SIGLA, a function of the line: `bcat-handout--print-sigla' for its
+file).  Only the segments with something to read."
   (delq nil
         (mapcar
          (lambda (s)
-           (let ((item (append
-                        `((target . ,(format "%s-%s" kind (alist-get 'num s)))
-                          (snippets . ,(bcat-handout-snippets (alist-get 'translations s) renamed))
-                          (check . ,(alist-get 'padapatha-check s))
-                          (discuss . ,(bcat-handout--prefix-points (alist-get 'discuss s) prefix))
-                          (original . ,(and (equal kind "skt")
-                                            (or (bcat-dossier--filled (alist-get 'padapatha s))
-                                                (bcat-dossier--filled (alist-get 'samhita s))))))
-                        s)))
+           (let* ((discuss (alist-get 'discuss s))
+                  (item (append
+                         `((target . ,(format "%s-%s" kind (alist-get 'num s)))
+                           (snippets . ,(bcat-handout-snippets (alist-get 'translations s) renamed))
+                           (check . ,(alist-get 'padapatha-check s))
+                           (discuss . ,(bcat-handout--prefix-points
+                                        (if (and sigla discuss) (funcall sigla discuss) discuss)
+                                        prefix))
+                           (original . ,(and (equal kind "skt")
+                                             (or (bcat-dossier--filled (alist-get 'padapatha s))
+                                                 (bcat-dossier--filled (alist-get 'samhita s))))))
+                         s)))
              (and (cl-some (lambda (f) (bcat-dossier--filled (alist-get f item)))
                            bcat-handout--segment-fields)
                   item)))
@@ -872,7 +931,17 @@ FILE is no sentence file of a template."
                               (plist-get partner :source))
                              (plist-get pparts :stored))))
              (renamed (plist-get refs :renamed))
-             (decisions (bcat-dossier--filled (alist-get 'decisions ctx)))
+             ;; what names the readings of a point — „Discuss:“ at a
+             ;; segment, the decisions — under the sigla of its points:
+             ;; this file's, the other file's
+             (sigla (lambda (text)
+                      (bcat-handout--print-sigla text (plist-get parts :names) renamed source
+                                                 (plist-get parts :compared))))
+             (psigla (lambda (text)
+                       (bcat-handout--print-sigla text (plist-get pparts :names) prenamed
+                                                  (plist-get partner :source)
+                                                  (plist-get pparts :compared))))
+             (decisions (funcall sigla (bcat-dossier--filled (alist-get 'decisions ctx))))
              (compared (string-join
                         (delq nil (list decisions
                                         (bcat-handout--print-sigla (plist-get parts :compared)
@@ -888,17 +957,19 @@ FILE is no sentence file of a template."
              ;; the segments of the other language are the other file's
              ;; when there is one: their „Discuss:“ jumps to its points
              (skt-segments (if (or lead-skt (not partner))
-                               (bcat-handout--segments (car placed) "skt" prefix renamed)
-                             (bcat-handout--segments (car placed) "skt" pprefix prenamed)))
+                               (bcat-handout--segments (car placed) "skt" prefix renamed sigla)
+                             (bcat-handout--segments (car placed) "skt" pprefix prenamed psigla)))
              (tib-segments (if (and lead-skt partner)
-                               (bcat-handout--segments (cdr placed) "tib" pprefix prenamed)
-                             (bcat-handout--segments (cdr placed) "tib" prefix renamed)))
+                               (bcat-handout--segments (cdr placed) "tib" pprefix prenamed psigla)
+                             (bcat-handout--segments (cdr placed) "tib" prefix renamed sigla)))
              ;; what the other file of the pair says of its sentence as
              ;; a whole: its grammar, its own proposal, its points
              (other-grammar (bcat-dossier--filled (alist-get 'grammar pctx)))
              (other-proposal (bcat-dossier--filled
                               (string-join (delq nil (list (bcat-dossier--filled (alist-get 'proposal pctx))
-                                                           (bcat-dossier--filled (alist-get 'decisions pctx))))
+                                                           (funcall psigla
+                                                                    (bcat-dossier--filled
+                                                                     (alist-get 'decisions pctx)))))
                                            "\n\n")))
              (other-compared (bcat-handout--prefix-points
                               (bcat-handout--print-sigla (plist-get pparts :compared)

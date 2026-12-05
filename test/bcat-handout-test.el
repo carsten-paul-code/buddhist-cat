@@ -1106,6 +1106,94 @@ fetch's."
         (should-not (string-match-p "^- T :: \\|^\\*T — " text)))
       (should (string-match-p "^- T :: " (with-temp-buffer (insert-file-contents file) (buffer-string)))))))
 
+(ert-deftest bcat-handout-sigla-of-the-document-in-a-list-with-names ()
+  "5.12., review of MSA IX.64 (the Tibetan verse, point 1): the answer
+listed „C, D, P, Dharmachakra 2014 (verse), Padmakara 2018 (verse) ::“ —
+sigla and, once more, two of their names.  The names were taken for
+sigla the fetch does not have, so nothing in that file was exchanged:
+its unit stood in the handout under T, L, Lé beside units under Th, Lé,
+Lé-e (L the edition Lévi 1907 there, D the Derge print).  A name of the
+references in a list of sigla is known; for print it is its siglum, and
+a siglum stands once.  A name in running text stays a name."
+  (let* ((dir (file-name-as-directory (make-temp-file "bcat-sigla-" t)))
+         (src (expand-file-name "msa-cat.org" dir))
+         (names '("Thurman 2004" "Dharmachakra 2014 (verse)" "Padmakara 2018 (verse)"
+                  "Lévi 1911" "Lévi 1911 (engl.)" "DharmaMitra"))
+         (points (concat "***** <<point-1>>1. /thabs chen/ (⟦498⟧)\n"
+                         "- C, D, P, Dharmachakra 2014 (verse), Padmakara 2018 (verse) :: „great means for liberation“\n"
+                         "- T :: „great art for the deliverance“\n"
+                         "- L :: „a de grandes magies“ / „has great magics“\n"
+                         "- Lé :: „has great magics“\n\n"
+                         "*T, L — doubtful:* the Tibetan reads /thabs chen/."
+                         " Better: „great means“ (Dharmachakra 2014 (verse), C).")))
+    (unwind-protect
+        (progn
+          (with-temp-file src (insert "#+TITLE: MSA\n#+TIBETAN_SIGLA: siglen.org\n\n* Text\n"))
+          (with-temp-file (expand-file-name "siglen.org" dir)
+            (insert "#+TITLE: Sigla\n#+CAT_SIGLUM: Lé = Lévi 1911\n#+CAT_SIGLUM: Lé-e = Lévi 1911 (engl.)\n"
+                    "#+CAT_SIGLUM: Th = Thurman 2004\n#+CAT_SIGLUM: Dh = Dharmachakra 2014 (verse)\n"
+                    "#+CAT_SIGLUM: Pa = Padmakara 2018 (verse)\n\n"
+                    "*Editions*\n- L :: Lévi, Sylvain (1907).\n- D4026 :: Derge.\n"))
+          (should (equal (concat "***** <<point-1>>1. /thabs chen/ (⟦498⟧)\n"
+                                 "- C, Dh, Pa :: „great means for liberation“\n"
+                                 "- Th :: „great art for the deliverance“\n"
+                                 "- Lé :: „a de grandes magies“ / „has great magics“\n"
+                                 "- Lé-e :: „has great magics“\n\n"
+                                 "*Th, Lé — doubtful:* the Tibetan reads /thabs chen/."
+                                 " Better: „great means“ (Dharmachakra 2014 (verse), C).")
+                         (bcat-handout--print-sigla points names nil src)))
+          ;; a name without its qualifier is that reference; a list of a name alone
+          (should (equal "- Dh :: „a“" (bcat-handout--print-sigla "- Dharmachakra 2014 :: „a“" names nil src)))
+          ;; what is neither a siglum of the fetch nor a name of its references: nothing is touched
+          (should (equal "- T, Nagao 2007 :: „a“"
+                         (bcat-handout--print-sigla "- T, Nagao 2007 :: „a“" names nil src)))
+          ;; a line that belongs to the points — „Discuss:“ at a segment,
+          ;; the decisions — goes by their lists
+          (should (equal "/thabs chen/ — Th: „great art“ · Lé: „a de grandes magies“; here: „great means“"
+                         (bcat-handout--print-sigla
+                          "/thabs chen/ — T: „great art“ · L: „a de grandes magies“; here: „great means“"
+                          names nil src points)))
+          (should (equal "/x/ — T: „a“"
+                         (bcat-handout--print-sigla "/x/ — T: „a“" names nil src "- T, X :: „a“"))))
+      (delete-directory dir t))))
+
+(ert-deftest bcat-handout-discuss-and-decisions-in-the-sigla-of-the-document ()
+  "5.12., review of MSA IX.64–65: the points for the discussion stood in
+the handout under the sigla of the document (Th, Dh, Pa, Lé, Lé-e), the
+lines that lead to them under the fetch's — „Discuss: … — T: … · L: …“
+at the segment, „Decisions: … as in C, L, Lé, and P“ —, L being the
+edition there and D the Derge print.  What names the readings of a
+point is in the sigla of its points; the file keeps the fetch's."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (let ((file (tibetan-sentence--filepath 36 folder src))
+          (coding-system-for-write 'utf-8-unix))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (re-search-forward "^→ Just as the image of the moon\n")
+        (insert "\n*Discuss:* /candrabimbam/ — T: „the reflection of the moon“; here: „the image of the moon“"
+                " (→ [[point-1][point 1]])\n")
+        (re-search-forward "^\\*\\* Translation\n")
+        (insert "*Decisions:* On point 1: T's „reflection“ is possible; the disc as in C.\n\n")
+        (re-search-forward "^\\*Thurman 2004:\\* .*\n")
+        (insert "\n*** Discussion points\n**** <<point-1>>1. /candrabimbam/ (⟦92⟧)\n"
+                "- T :: „the reflection of the moon“\n- C :: „the image of the moon“\n\n"
+                "*T — doubtful:* /bimba/ is the disc.\n")
+        (write-region nil nil file nil 'silent))
+      (with-temp-buffer
+        (insert-file-contents src)
+        (insert "#+TIBETAN_SIGLA: siglen.org\n")
+        (write-region nil nil src nil 'silent))
+      (with-temp-file (expand-file-name "siglen.org" (file-name-directory src))
+        (insert "#+CAT_SIGLUM: Th = Thurman 2004\n- Th :: Thurman 2004\n"))
+      (let ((text (plist-get (bcat-handout-text file) :text)))
+        (should (string-match-p "/candrabimbam/ — Th: „the reflection of the moon“; here:" text))
+        (should (string-match-p "On point 1: Th's „reflection“ is possible; the disc as in C\\." text))
+        (should-not (string-match-p "— T: \\|T's " text)))
+      (should (string-match-p "— T: „the reflection" (with-temp-buffer (insert-file-contents file) (buffer-string)))))))
+
 (ert-deftest bcat-handout-particles-in-italics ()
   "3.12. (IX.64 p. 15: =la=, ~she na~ in Structure stood in typewriter
 type): the handout asks the export for italics — its particles like its
