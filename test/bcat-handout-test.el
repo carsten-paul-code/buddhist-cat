@@ -591,41 +591,45 @@ no term stays as it is."
   (should-not (bcat-handout-key-concepts '(nil "" "  ")))
   (should-not (bcat-handout-key-concepts nil)))
 
+(defun bcat-handout-test--concept-answers ()
+  "The answers of `bcat-handout-test--with-concepts', as a function of a
+request's kind: the Sanskrit verse names *bimba*, the Tibetan verse
+*gzugs brnyan* (bimba) and *sems can* (sattva), the commentary /zla ba/
+\(candra) at two segments and /sems can/ (sattva) at one."
+  (let ((sa (replace-regexp-in-string
+             (regexp-quote "\"translation\": \"Just as the image of the moon\",")
+             "\"translation\": \"Just as the image of the moon\", \"concepts\": \"*bimba* ('image'): the reflected image.\","
+             bcat-commentary-test--verse-answer-sa t t))
+        (bo (replace-regexp-in-string
+             (regexp-quote "\"translation\": \"the moon\"}")
+             "\"translation\": \"the moon\", \"concepts\": \"*gzugs brnyan* (bimba): Sanskrit *bimba*, the reflection.\"}"
+             (replace-regexp-in-string
+              (regexp-quote "\"translation\": \"likewise\"}")
+              "\"translation\": \"likewise\", \"concepts\": \"*sems can* (sattva): sentient beings.\"}"
+              bcat-commentary-test--verse-answer-bo t t)
+             t t))
+        (comm (replace-regexp-in-string
+               "\\(\"num\": 6\\(?:27\\|30\\),[^}]*\"concepts\": \\)\"\""
+               "\\1\"/zla ba/ (candra): the moon.\""
+               (replace-regexp-in-string
+                "\\(\"num\": 632,[^}]*\"concepts\": \\)\"\""
+                "\\1\"/sems can/ (sattva): beings.\""
+                bcat-commentary-test--answer-16 t)
+               t)))
+    (lambda (kind)
+      (cond ((equal kind "bcat-tibetan") bo)
+            ((string-prefix-p "bcat-commentary" kind) comm)
+            (t sa)))))
+
 (defmacro bcat-handout-test--with-concepts (&rest body)
   "Run BODY in the MSA fixture (`bcat-commentary-test--with-msa') with
-sentence 36 fetched from answers that name concepts: the Sanskrit verse
-*bimba*, the Tibetan verse *gzugs brnyan* (bimba) and *sems can*
-\(sattva), the commentary /zla ba/ (candra) at two segments and /sems
-can/ (sattva) at one."
+sentence 36 fetched from answers that name concepts
+\(`bcat-handout-test--concept-answers')."
   (declare (indent 0))
   `(bcat-commentary-test--with-msa
-    (let ((sa (replace-regexp-in-string
-               (regexp-quote "\"translation\": \"Just as the image of the moon\",")
-               "\"translation\": \"Just as the image of the moon\", \"concepts\": \"*bimba* ('image'): the reflected image.\","
-               bcat-commentary-test--verse-answer-sa t t))
-          (bo (replace-regexp-in-string
-               (regexp-quote "\"translation\": \"the moon\"}")
-               "\"translation\": \"the moon\", \"concepts\": \"*gzugs brnyan* (bimba): Sanskrit *bimba*, the reflection.\"}"
-               (replace-regexp-in-string
-                (regexp-quote "\"translation\": \"likewise\"}")
-                "\"translation\": \"likewise\", \"concepts\": \"*sems can* (sattva): sentient beings.\"}"
-                bcat-commentary-test--verse-answer-bo t t)
-               t t))
-          (comm (replace-regexp-in-string
-                 "\\(\"num\": 6\\(?:27\\|30\\),[^}]*\"concepts\": \\)\"\""
-                 "\\1\"/zla ba/ (candra): the moon.\""
-                 (replace-regexp-in-string
-                  "\\(\"num\": 632,[^}]*\"concepts\": \\)\"\""
-                  "\\1\"/sems can/ (sattva): beings.\""
-                  bcat-commentary-test--answer-16 t)
-                 t)))
-      (bcat-sentence-test--with-stubs
-          (lambda (kind)
-            (cond ((equal kind "bcat-tibetan") bo)
-                  ((string-prefix-p "bcat-commentary" kind) comm)
-                  (t sa)))
-        (bcat-sentence-test--fetch-n src 36))
-      ,@body)))
+    (bcat-sentence-test--with-stubs (bcat-handout-test--concept-answers)
+      (bcat-sentence-test--fetch-n src 36))
+    ,@body))
 
 (ert-deftest bcat-handout-key-concepts-leave-the-handout ()
   "Carsten 4.12., twice: in the morning the concepts left Part 2 — there

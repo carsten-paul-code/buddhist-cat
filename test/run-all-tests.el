@@ -47,6 +47,11 @@ device).  Tests that need it bind it to t and stub the upload.")
 ;; from the suite (the tests of it switch it on).
 (defvar bcat-second-opinion-auto nil)
 (setq bcat-second-opinion-auto nil)
+;; 5.12.: C-c u G puts the key concepts of a passage into the language of
+;; its condensed, one request more — not from the suite (the tests of it
+;; switch it on).
+(defvar bcat-concepts-auto nil)
+(setq bcat-concepts-auto nil)
 (setq bcat-zettel-link-concepts nil
       bcat-zettel-belege-auto nil
       bcat-zettel-in-prompt nil)
@@ -300,6 +305,8 @@ body in the test suite (the transport self-tests only).")
 ;; 3.12.: the reading handout in two parts (Reading / Philological analysis).
 (condition-case nil (require 'bcat-handout-test) (error nil))
 (condition-case nil (require 'bcat-bhasya-pair-test) (error nil))
+;; 5.12.: the key concepts in the language of the condensed.
+(condition-case nil (require 'bcat-concepts-test) (error nil))
 (condition-case nil (require 'bcat-quotation-test) (error nil))
 
 ;; ---------------------------------------------------------------------------

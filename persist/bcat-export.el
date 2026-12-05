@@ -1890,6 +1890,7 @@ generated one's mark.  nil when none of them has one."
                             parts "")))))
 
 (declare-function bcat-handout-label "bcat-handout" (key lang))
+(declare-function bcat-concepts-text "bcat-concepts" (handout))
 
 (defun bcat-export--with-key-concepts (text handout file)
   "TEXT — the condensed of the sentence FILE as org text, or nil when it
@@ -1901,11 +1902,15 @@ class): the list of HANDOUT, the handout in two parts FILE belongs to
 verse, bhāṣya and commentary notes it), under „Schlüsselbegriffe“ in
 the language the condensed is written in
 \(`bcat-analysis-overview-language'), a part with a jump target like the
-others.  Without TEXT the part alone, under the title of a condensed:
-the handout no longer prints the concepts, so they stand here.  TEXT as
-it is without HANDOUT (the old layout has the concepts at their
-segments) or when it names none."
-  (let ((concepts (plist-get handout :concepts)))
+others.  5.12. („condensed durchgängig deutsch“): the notes in that
+language too, where an answer is kept that put them into it
+\(`bcat-concepts-text', bcat-concepts.el) — the list as the analyses
+note it otherwise; nothing is asked here.  Without TEXT the part alone,
+under the title of a condensed: the handout no longer prints the
+concepts, so they stand here.  TEXT as it is without HANDOUT (the old
+layout has the concepts at their segments) or when it names none."
+  (let ((concepts (or (and (fboundp 'bcat-concepts-text) (bcat-concepts-text handout))
+                      (plist-get handout :concepts))))
     (if (not concepts)
         text
       (concat (if text
@@ -2358,6 +2363,7 @@ condensed of the verse since 22.11.)"
                        (bcat-export--on-device-p target (md5 (plist-get views :view) nil nil 'utf-8))))))))
 
 (declare-function bcat-second-opinion-pending-p "bcat-second-opinion" (file))
+(declare-function bcat-concepts-hold "bcat-concepts" (lead done))
 
 (defvar bcat-export-passage-complete-functions nil
   "Called with the sentence FILE of a passage when, after a fetch, all
@@ -2369,7 +2375,10 @@ survey of its sources follows (bcat-survey.el, 22.11.).")
 C-c u H (when `bcat-export-auto') — for a verse file its dossier, once
 all of the verse is there (`bcat-dossier-export-files'); for a
 commentary document the document itself and the dossiers of the verses
-that waited for it.  Never for a FILE under
+that waited for it.  5.12.: the PDFs of a passage wait for its key
+concepts in the language of the condensed, where those are still to be
+asked for (`bcat-concepts-hold': ONE request, then the PDFs, with or
+without an answer).  Never for a FILE under
 `temporary-file-directory' — a test fixture; an ERT run in a live Emacs
 put such papers on the device (§5.69).  Never signals — a LaTeX or
 rmapi failure must not spoil the landed analysis."
@@ -2404,12 +2413,25 @@ rmapi failure must not spoil the landed analysis."
           (funcall export file)))
       (cond
        (files
-        ;; 22.11.: a commentary's Section may belong to several verses —
-        ;; the dossier of each that waited for it
-        (mapc export files)
-        ;; … and what follows when all of a passage is in (its survey)
-        (dolist (f files)
-          (run-hook-with-args 'bcat-export-passage-complete-functions f)))
+        ;; 5.12.: a passage whose key concepts are still to be put into
+        ;; the language of its condensed waits for that request — its
+        ;; PDFs, and what follows them, come when it has ended
+        (let ((ready (cl-remove-if
+                      (lambda (f)
+                        (and (fboundp 'bcat-concepts-hold)
+                             (bcat-concepts-hold
+                              f (lambda ()
+                                  (let ((bcat-export--condensed-done '())
+                                        (bcat-export--handouts-done '()))
+                                    (funcall export f))
+                                  (run-hook-with-args 'bcat-export-passage-complete-functions f)))))
+                      files)))
+          ;; 22.11.: a commentary's Section may belong to several verses —
+          ;; the dossier of each that waited for it
+          (mapc export ready)
+          ;; … and what follows when all of a passage is in (its survey)
+          (dolist (f ready)
+            (run-hook-with-args 'bcat-export-passage-complete-functions f))))
        ;; 5.11.: the other half of the verse is still coming — its
        ;; landing exports the dossier, once.
        ((not commentary)

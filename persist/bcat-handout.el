@@ -534,16 +534,17 @@ with the terms of the entries merged into it (:more), „*nirmāṇakāya* ·
               ":"
               (let ((rest (plist-get entry :rest))) (if (string-empty-p rest) "" (concat " " rest))))))
 
-(defun bcat-handout-key-concepts (texts)
+(defun bcat-handout-key-concept-entries (texts)
   "The „Key concepts“ of a passage (Carsten 4.12., after reading
 msa-IX.64.pdf: in Part 2 the concepts stood at every segment, the same
 one again and again; since noon of that day one list for the passage, at
 the end of its condensed): TEXTS, the concepts noted at its segments in
-the order of the text, as one list — a paragraph per concept, each
-concept once.  The same concept at several segments or in both languages — two
-entries that share a name, the term or its equivalent in parentheses
+the order of the text, as the entries of one list
+\(`bcat-handout--concept-entries') — each concept once.  The same
+concept at several segments or in both languages — two entries that
+share a name, the term or its equivalent in parentheses
 \(`bcat-zettel-concept-equivalents') — is one entry: the note of the
-first, under the terms of both.  nil when there is none."
+first, under the terms of both (:more).  nil when there is none."
   (let ((kept '()))
     (dolist (text texts)
       (dolist (entry (bcat-handout--concept-entries text))
@@ -559,7 +560,18 @@ first, under the terms of both.  nil when there is none."
                 (plist-put same :more (cons term (plist-get same :more)))))
             (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
                                             :test #'equal))))))
-    (and kept (string-join (mapcar #'bcat-handout--concept-text (nreverse kept)) "\n\n"))))
+    (nreverse kept)))
+
+(defun bcat-handout-concepts-text (entries)
+  "ENTRIES (`bcat-handout-key-concept-entries') as the list is printed: a
+paragraph per concept (`bcat-handout--concept-text').  nil without any."
+  (and entries (string-join (mapcar #'bcat-handout--concept-text entries) "\n\n")))
+
+(defun bcat-handout-key-concepts (texts)
+  "The key concepts TEXTS note (`bcat-handout-key-concept-entries'), as
+the list is printed (`bcat-handout-concepts-text'); nil when there is
+none."
+  (bcat-handout-concepts-text (bcat-handout-key-concept-entries texts)))
 
 ;; ----------------------------------------------------------------------------
 ;; A unit of a sentence file
@@ -1450,6 +1462,10 @@ sentence file of a template."
                                     "\n\n"))
              (working (bcat-dossier--filled (alist-get 'working-translation ctx)))
              (sigla (bcat-handout-sigla source))
+             ;; from what the units note, not from a list per unit: the
+             ;; merged text of one does not merge again with another's
+             (concept-entries (bcat-handout-key-concept-entries
+                               (cl-loop for u in units append (alist-get 'concept-texts u))))
              (text (bcat-template-render-named
                     "handout"
                     (append
@@ -1471,10 +1487,10 @@ sentence file of a template."
                                             (bcat-handout-work-title source lang)
                                             n (plist-get info :verse) sentence-word)
               :text (bcat-handout--drop-dangling text)
-              ;; from what the units note, not from a list per unit: the
-              ;; merged text of one does not merge again with another's
-              :concepts (bcat-handout-key-concepts
-                         (cl-loop for u in units append (alist-get 'concept-texts u))))))))
+              ;; 5.12.: … and its entries, for the list in the language of
+              ;; the condensed (bcat-concepts.el)
+              :concept-entries concept-entries
+              :concepts (bcat-handout-concepts-text concept-entries))))))
 
 (provide 'bcat-handout)
 ;;; bcat-handout.el ends here

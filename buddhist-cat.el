@@ -548,6 +548,7 @@ in the appropriate instance."
 (require 'bcat-quotation)
 (require 'bcat-survey)
 (require 'bcat-second-opinion)
+(require 'bcat-concepts)
 
 (provide 'buddhist-cat)
 ;; The old feature name, announced too: code that waits on it
