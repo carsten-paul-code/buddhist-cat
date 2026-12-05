@@ -2350,13 +2350,15 @@ its own that says what it is."
 
 (defun bcat-analysis--glossed (seg words)
   "The glossed Wylie line of the Tibetan segment SEG (rump fields) with
-WORDS, the words of Claude's object for it — whatever the rump had when
-the words do not cover the line."
-  (let* ((wy (alist-get 'wylie seg))
-         (g (and wy (bcat-analysis-glossed-line wy words))))
-    (if (or (null g) (equal g wy))
-        (or (alist-get 'glossed seg) wy)
-      g)))
+WORDS, the words of Claude's object for it — the line as transmitted
+when the words do not cover it.  5.12.: never the rump's line there; it
+has the dictionaries' first senses, and the table under it is the
+answer's (MSA IX.64–65: „phan pa [father]“).  A segment without Wylie
+keeps what the rump had."
+  (let ((wy (alist-get 'wylie seg)))
+    (if wy
+        (bcat-analysis-glossed-line wy words)
+      (alist-get 'glossed seg))))
 
 (defun bcat-analysis-context (base parsed &optional refs)
   "Template fields of a fetched sentence: BASE (the rump fields —

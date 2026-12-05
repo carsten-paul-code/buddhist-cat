@@ -1217,6 +1217,28 @@ no part of a word, and no word."
       (should (string-match-p (regexp-quote "[[steinert:phyir ro][phyir ro]]") table))
       (should-not (string-match-p "/\\]\\|line break\\|PUNCT" table)))))
 
+(ert-deftest bcat-analysis-glossed-after-fetch-never-the-dictionaries ()
+  "5.12., review of MSA IX.64–65: a line the answer's words did not
+cover kept what the rump had — the dictionaries' first senses („phan pa
+[father]“, „par [1) to print, to publish.…]“) over a table of the
+answer's words: two sources in one segment, and the raw one in the
+line the reader translates from.  After a fetch a line shows the
+answer's glosses or none — the line as transmitted.  A segment the
+answer skipped keeps its rump: line and table are the dictionaries'
+there."
+  (let* ((dict "sems can la phan [benefit for sentient…] pa [father (01-Hopkins2015)] /")
+         (base `((segments ((num . 1) (wylie . "sems can la phan pa/") (glossed . ,dict))
+                           ((num . 2) (wylie . "sems can la phan pa/") (glossed . ,dict)
+                            (gloss-table . "| RUMPF |")))))
+         (parsed '((segments ((num . 1)
+                              ;; „la“ left out: the words do not cover the line
+                              (words ((wylie . "sems can") (gloss . "sentient beings") (function . "N"))
+                                     ((wylie . "phan pa") (gloss . "benefit") (function . "N")))))))
+         (segs (alist-get 'segments (bcat-analysis-context base parsed))))
+    (should (equal "sems can la phan pa/" (alist-get 'glossed (nth 0 segs))))
+    (should (equal dict (alist-get 'glossed (nth 1 segs))))
+    (should (equal "| RUMPF |" (alist-get 'gloss-table (nth 1 segs))))))
+
 (ert-deftest bcat-analysis-gloss-table-cells ()
   "Particles (function = a case or converb label) get no dictionary
 link; a long gloss is cut to the table budget; a `|' in a cell is
