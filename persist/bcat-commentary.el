@@ -155,20 +155,55 @@ READINGS is then `free'."
                   (when hit (push (cons (car seg) hit) out))))
     (nreverse out)))
 
-(defun bcat-commentary-reading-text (readings)
-  "READINGS of a lemma as text: „verbatim“ without any, „in his own
-wording“ for a free quotation (`free'), else what the commentator reads
-for the verse's wording."
+(defconst bcat-commentary--free-readings '("in his own wording" "not verbatim")
+  "A free quotation as the *Lemma:* lines say it — of a commentator, of
+a witness (`bcat-commentary-reading-text').")
+
+(defun bcat-commentary-reading-text (readings &optional reader)
+  "READINGS of a lemma as text: „verbatim“ without any; for a free
+quotation (`free') „in his own wording“, of a witness „not verbatim“;
+else who reads what for the verse's wording.  READER (NAME . WITNESS,
+`bcat-commentary--reader') is who: the commentator — or the witness the
+commentary source names (5.12., review of MSA IX.64: „Sthiramati reads
+/po/ for /no/“ and „in his own wording“ of quotations in D4034, a
+commentary kept in Tibetan translation — the wording is its
+translators')."
   (cond
    ((null readings) "verbatim")
-   ((eq readings 'free) "in his own wording")
+   ((eq readings 'free) (if (cdr reader) (nth 1 bcat-commentary--free-readings)
+                          (nth 0 bcat-commentary--free-readings)))
    (t
-    (concat "Sthiramati "
+    (concat (if (car reader) (concat (car reader) " ") "")
             (mapconcat (lambda (r)
                          (cond ((string-empty-p (cdr r)) (format "adds /%s/" (car r)))
                                ((string-empty-p (car r)) (format "omits /%s/" (cdr r)))
                                (t (format "reads /%s/ for /%s/" (car r) (cdr r)))))
                        readings "; ")))))
+
+(defun bcat-commentary-relabelled (text reader)
+  "TEXT of a commentary document with its *Lemma:* lines in the wording
+READER has (`bcat-commentary-reading-text'): a document written before
+5.12. says „in his own wording“ and „Sthiramati reads …“ of every
+commentary.  Only what follows the last „ — “ of a lemma line: a free
+quotation as READER has it, the one who reads, adds or omits as READER's
+name.  TEXT itself when nothing changes.  C-c u L."
+  (let ((case-fold-search nil) (start 0) (out '()) (changed nil)
+        (free (bcat-commentary-reading-text 'free reader)))
+    (while (string-match "^\\*Lemma:\\* [^\n]* — \\([^\n]*\\)$" text start)
+      (let* ((beg (match-beginning 1)) (end (match-end 1))
+             (tail (match-string 1 text))
+             (new (cond ((member tail bcat-commentary--free-readings) free)
+                        ((string-match "\\`\\(?:[^/]*? \\)?\\(\\(?:reads\\|adds\\|omits\\) /.*\\)\\'" tail)
+                         (concat (if (car reader) (concat (car reader) " ") "") (match-string 1 tail)))
+                        (t tail))))
+        (push (substring text start beg) out)
+        (push new out)
+        (unless (equal new tail) (setq changed t))
+        (setq start end)))
+    (if (not changed)
+        text
+      (push (substring text start) out)
+      (apply #'concat (nreverse out)))))
 
 ;; ----------------------------------------------------------------------------
 ;; Sources, Sections, files
@@ -393,10 +428,27 @@ already says so („Segment 140 · Skt. 92“): (FILE . SKT-SEG), or nil."
                                                text)
                                  (string-to-number (match-string 1 text))))))))
 
-(defun bcat-commentary--lemma-line (hit verses lead doc)
+(defun bcat-commentary--reader (commentary-source)
+  "Whose wording a lemma of the commentary COMMENTARY-SOURCE is said to
+be: (NAME . WITNESS).  The witness the source names with
+#+TIBETAN_SIGLUM („D4034“; WITNESS t) — what stands in it is the
+wording of that print, of a commentary kept in translation its
+translators', not the commentator's.  The bhāṣya of a pair's Tibetan
+source (`bcat-commentary-bhasya-p') is a translation by what it is:
+without a siglum „the Bhāṣya“.  Else the commentator in short
+\(`bcat-commentary--short-author': „Phywa pa“, who writes in the
+language of the verse; WITNESS nil)."
+  (let ((siglum (let ((v (bcat-sentence--header-value commentary-source "TIBETAN_SIGLUM")))
+                  (and v (not (string-blank-p v)) (string-trim v)))))
+    (cond (siglum (cons siglum t))
+          ((bcat-commentary-bhasya-p commentary-source) (cons "the Bhāṣya" t))
+          (t (list (bcat-commentary--short-author commentary-source))))))
+
+(defun bcat-commentary--lemma-line (hit verses lead doc &optional reader)
   "The *Lemma:* text of a segment of the commentary document DOC from
 HIT (PADA . READINGS): the pāda with a link into its Tibetan verse file
-\(and the Sanskrit segment, once known), how the commentator reads it."
+\(and the Sanskrit segment, once known), how it is read there — by
+READER (`bcat-commentary--reader')."
   (let* ((pada (car hit))
          (where (bcat-commentary--pada-file pada verses lead))
          (skt-file (let ((v (cl-find-if (lambda (v)
@@ -415,7 +467,7 @@ HIT (PADA . READINGS): the pāda with a link into its Tibetan verse file
                 (format " (Skt. [[file:%s::Segment %d][%d]])"
                         (bcat-commentary--rel skt-file doc) (cdr where) (cdr where))
               "")
-            " — " (bcat-commentary-reading-text (cdr hit)))))
+            " — " (bcat-commentary-reading-text (cdr hit) reader))))
 
 ;; ----------------------------------------------------------------------------
 ;; The document without AI (C-c u A)
@@ -717,13 +769,19 @@ concepts of its segments linked to their zettels
 the document, and every document written before had none.  5.12.
 nachmittags: with the glossed lines and tables its segments' words give
 \(`bcat-commentary-reglossed' — the shad off the words, no line of the
-dictionaries over a table of the answer's).  A document that has the
-parts, its links and such lines is not written.  Returns DOC."
+dictionaries over a table of the answer's) and its lemma lines in the
+wording of today (`bcat-commentary-relabelled': the witness its source
+names reads, not the commentator).  A document that has the parts, its
+links and such lines is not written.  Returns DOC."
   (bcat-sentence--save-visit doc)
   (let* ((text (bcat-sentence--text doc))
+         (source (tibetan-sentence--source-file-from-analysis doc))
          (new (bcat-commentary-reglossed (bcat-commentary-legacy-text text)))
+         (new (if (and source (file-readable-p source))
+                  (bcat-commentary-relabelled new (bcat-commentary--reader source))
+                new))
          (new (if (fboundp 'bcat-zettel-link-document)
-                  (bcat-zettel-link-document new (tibetan-sentence--source-file-from-analysis doc))
+                  (bcat-zettel-link-document new source)
                 new)))
     (unless (equal new text)
       (bcat-sentence--write doc new))
@@ -772,6 +830,7 @@ existing document (user slots, `created')."
   (bcat-sentence--with-source commentary-source
     (let* ((lead (bcat-commentary-lead commentary-source))
            (doc (bcat-commentary-file section commentary-source))
+           (reader (bcat-commentary--reader commentary-source))
            (verses (bcat-commentary--verses section lead commentary-source))
            (sentences (bcat-commentary--sentences section commentary-source))
            (lemmata (or lemmata (bcat-commentary-lemmata-for section commentary-source)))
@@ -812,7 +871,7 @@ existing document (user slots, `created')."
                                       (let ((hit (cdr (assq (car g) lemmata))))
                                         (append (bcat-sentence--tibetan-segment g)
                                                 `((lemma . ,(and hit (bcat-commentary--lemma-line
-                                                                      hit verses lead doc)))))))
+                                                                      hit verses lead doc reader)))))))
                                     (plist-get s :segs))))
                   `((num . ,(plist-get s :sent-num))
                     (segments . ,segs)

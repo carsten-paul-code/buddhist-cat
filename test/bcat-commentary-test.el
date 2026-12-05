@@ -592,15 +592,103 @@ po gnyis pa'i rten“ is left to Claude."
                    lemmata))))
 
 (ert-deftest bcat-commentary-reading-text ()
-  "A lemma's readings as text for the files: „verbatim“ without any,
-„in his own wording“ for a free quotation, else what Sthiramati reads
-for the verse's wording."
-  (should (equal "verbatim" (bcat-commentary-reading-text nil)))
-  (should (equal "in his own wording" (bcat-commentary-reading-text 'free)))
-  (should (equal "Sthiramati reads /bzhin/ for /ba/"
-                 (bcat-commentary-reading-text '(("bzhin" . "ba")))))
-  (should (equal "Sthiramati reads /ni/ for /kyang/; adds /dang/; omits /yi/"
-                 (bcat-commentary-reading-text '(("ni" . "kyang") ("dang" . "") ("" . "yi"))))))
+  "A lemma's readings as text for the files: „verbatim“ without any; a
+free quotation „in his own wording“ of a commentator, „not verbatim“ of
+a witness; else who reads what for the verse's wording — the witness
+the source names (D4034), not the commentator, where there is one.
+5.12., review of MSA IX.64: the quotations of the verse in D4034 were
+put down to Sthiramati („in his own wording“, „Sthiramati reads /po/
+for /no/“) — they are the wording of the commentary's translators; and
+every commentary's were, the bhāṣya's and Phywa pa's too."
+  (should (equal "verbatim" (bcat-commentary-reading-text nil '("D4034" . t))))
+  (should (equal "verbatim" (bcat-commentary-reading-text nil '("Phywa pa"))))
+  (should (equal "not verbatim" (bcat-commentary-reading-text 'free '("D4034" . t))))
+  (should (equal "in his own wording" (bcat-commentary-reading-text 'free '("Phywa pa"))))
+  (should (equal "D4034 reads /po/ for /no/"
+                 (bcat-commentary-reading-text '(("po" . "no")) '("D4034" . t))))
+  (should (equal "Phywa pa reads /ni/ for /kyang/; adds /dang/; omits /yi/"
+                 (bcat-commentary-reading-text '(("ni" . "kyang") ("dang" . "") ("" . "yi"))
+                                               '("Phywa pa")))))
+
+(defun bcat-commentary-test--with-siglum (source siglum)
+  "Write #+TIBETAN_SIGLUM: SIGLUM into the head of SOURCE."
+  (let ((coding-system-for-write 'utf-8-unix))
+    (with-temp-buffer
+      (insert-file-contents source)
+      (insert "#+TIBETAN_SIGLUM: " siglum "\n")
+      (write-region nil nil source nil 'silent))))
+
+(ert-deftest bcat-commentary-reader ()
+  "Whose wording a lemma is said to be (NAME . WITNESS): the witness a
+commentary source names with #+TIBETAN_SIGLUM — for the bhāṣya of a
+pair's Tibetan source, a translation by what it is, „the Bhāṣya“ at
+least; else the commentator in short."
+  (bcat-commentary-test--with-msa
+    (should (equal '("Sthiramati") (bcat-commentary--reader csrc)))
+    (should (equal '("the Bhāṣya" . t) (bcat-commentary--reader tsrc)))
+    (bcat-commentary-test--with-siglum csrc "D4034")
+    (bcat-commentary-test--with-siglum tsrc "D4026")
+    (should (equal '("D4034" . t) (bcat-commentary--reader csrc)))
+    (should (equal '("D4026" . t) (bcat-commentary--reader tsrc)))))
+
+(ert-deftest bcat-commentary-lemma-of-the-witness ()
+  "The document of a commentary whose source names its witness says the
+lemmata of the witness: C-c u A in Sthiramati's source with
+#+TIBETAN_SIGLUM: D4034 — „D4034 reads /bzhin/ for /ba/“, not
+„Sthiramati reads“."
+  (bcat-commentary-test--with-msa
+    (bcat-commentary-test--with-siglum csrc "D4034")
+    (let ((text (bcat-sentence-test--text-of (bcat-sentence-ensure-file 259 csrc))))
+      (should (string-match-p (regexp-quote "[Tib. 139]] — verbatim") text))
+      (should (string-match-p (regexp-quote "[Tib. 140]] — D4034 reads /bzhin/ for /ba/") text))
+      (should (string-match-p (regexp-quote "[Tib. 142]] — D4034 reads /ni/ for /kyang/") text))
+      (should-not (string-match-p "Sthiramati reads" text)))))
+
+(ert-deftest bcat-commentary-relabelled ()
+  "The *Lemma:* lines of a document written before 5.12. in the wording
+of today, without a fetch: „in his own wording“ and „Sthiramati reads“
+become the witness's where the source names one; the commentator's stay
+\(under his name: a bhāṣya document of MSA XI said „Sthiramati adds“).
+Only the lemma lines; the text itself when nothing changes."
+  (let ((old (concat "*** Segment 627\n*Lemma:* verse, [[file:a.org::Segment 139][Tib. 139]] — verbatim\n\n"
+                     "*Lemma:* verse, [[file:a.org::Segment 140][Tib. 140]] (Skt. [[file:b.org::Segment 92][92]])"
+                     " — in his own wording\n\n"
+                     "*Lemma:* verse, Tib. 141 — Sthiramati reads /po/ for /no/; adds /dang/\n\n"
+                     "*Note:* in his own wording — Sthiramati reads /po/ for /no/\n")))
+    (should (equal (concat "*** Segment 627\n*Lemma:* verse, [[file:a.org::Segment 139][Tib. 139]] — verbatim\n\n"
+                           "*Lemma:* verse, [[file:a.org::Segment 140][Tib. 140]] (Skt. [[file:b.org::Segment 92][92]])"
+                           " — not verbatim\n\n"
+                           "*Lemma:* verse, Tib. 141 — D4034 reads /po/ for /no/; adds /dang/\n\n"
+                           "*Note:* in his own wording — Sthiramati reads /po/ for /no/\n")
+                   (bcat-commentary-relabelled old '("D4034" . t))))
+    (should (string-match-p (regexp-quote "Tib. 141 — the Bhāṣya reads /po/ for /no/; adds /dang/")
+                            (bcat-commentary-relabelled old '("the Bhāṣya" . t))))
+    (should (eq old (bcat-commentary-relabelled old '("Sthiramati"))))
+    (let ((new (bcat-commentary-relabelled old '("D4034" . t))))
+      (should (eq new (bcat-commentary-relabelled new '("D4034" . t))))
+      ;; and back, should the source lose its siglum
+      (should (equal (replace-regexp-in-string "Sthiramati reads /po/ for /no/; adds" "Phywa pa reads /po/ for /no/; adds"
+                                               old t t)
+                     (bcat-commentary-relabelled new '("Phywa pa")))))))
+
+(ert-deftest bcat-commentary-relayout-relabels-the-lemmata ()
+  "C-c u L on a commentary document written before 5.12. puts its lemma
+lines in the wording of today (`bcat-commentary-relabelled') — no
+request; a second run changes nothing."
+  (bcat-commentary-test--with-msa
+    (let* ((doc (bcat-sentence-ensure-file 259 csrc))
+           (before (bcat-sentence-test--text-of doc))
+           (fired nil))
+      (should (string-match-p (regexp-quote "[Tib. 140]] — Sthiramati reads /bzhin/ for /ba/") before))
+      (bcat-commentary-test--with-siglum csrc "D4034")
+      (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (setq fired t))))
+        (should (equal doc (bcat-relayout-file doc)))
+        (let ((text (bcat-sentence-test--text-of doc)))
+          (should-not fired)
+          (should (string-match-p (regexp-quote "[Tib. 140]] — D4034 reads /bzhin/ for /ba/") text))
+          (should-not (string-match-p "Sthiramati reads" text))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc))))))))
 
 (ert-deftest bcat-verse-partner-file-numbers ()
   "30.10.: the Tibetan file of a verse pair was handled under the
