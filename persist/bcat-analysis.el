@@ -518,7 +518,10 @@ at the text, before any analysis; IX.64 /mahāmāya/ against /thabs
 chen/.  What is formal stays with `differences').  A Sanskrit given with
 two readings whose Tibetan goes with one of them counts (the fetch of
 4.12. left the field empty at IX.64: the text reads
-„mahāmāyo[mahopāyo]“, the Tibetan agreed with one of the two).
+„mahāmāyo[mahopāyo]“, the Tibetan agreed with one of the two).  No
+difference is an EMPTY field — never a sentence saying that the two
+agree (the second request of IX.64 wrote one into `bhasya_difference',
+about the readings of the verse).
 BHASYA: the Tibetan file of a verse pair has the bhāṣya below the verse
 \(MSA) — the answer has `bhasya_translation' too, the Tibetan bhāṣya
 translated from the Tibetan (Carsten 3.12.: the Tibetan file carried
@@ -536,7 +539,7 @@ Rules:
 %s
 - differences: one entry for each Sanskrit segment whose Tibetan says or reads something different — another sense or term (udbhāvanatā \"bringing to light\" rendered brjod pa \"stating\"), an addition or omission, another construction, a different reading of the Sanskrit; one to three sentences, Sanskrit and Tibetan words in /italic/. No entry where the Tibetan renders the Sanskrit faithfully: word order, particles, a plural marker or the question formula are no difference.
 - rendering: the Tibetan translation of the whole sentence in two to five sentences — how it reproduces the structure, how it renders the key terms, where it shifts the sense; Sanskrit and Tibetan words in /italic/.
-- substantive_difference: for the reader, before any analysis — does the Tibetan differ from the Sanskrit in content, or could it be read so? \"\" when it does not. Otherwise one or two sentences: what the Sanskrit says and what the Tibetan says instead, the Sanskrit and Tibetan words in /italic/ — another concept or term than the standard equivalent, something added or left out that changes what is said, a Tibetan that presupposes another reading of the Sanskrit. Where the Sanskrit as given has two readings — a variant, or the editor's emendation in brackets beside the transmitted reading (printed transmitted[emended]) — and the Tibetan goes with one of them, that is such a difference too: say which reading the Tibetan renders and what the other one says. What is merely formal — word order, a compound resolved, particles, a term in its standard equivalent — is no such difference; it stays in differences.
+- substantive_difference: for the reader, before any analysis — does the Tibetan differ from the Sanskrit in content, or could it be read so? \"\" when it does not — empty, never a sentence saying that the two agree. Otherwise one or two sentences: what the Sanskrit says and what the Tibetan says instead, the Sanskrit and Tibetan words in /italic/ — another concept or term than the standard equivalent, something added or left out that changes what is said, a Tibetan that presupposes another reading of the Sanskrit. Where the Sanskrit as given has two readings — a variant, or the editor's emendation in brackets beside the transmitted reading (printed transmitted[emended]) — and the Tibetan goes with one of them, that is such a difference too: say which reading the Tibetan renders and what the other one says. What is merely formal — word order, a compound resolved, particles, a term in its standard equivalent — is no such difference; it stays in differences.
 %s- JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
 - Write glosses, notes and explanations in %s. Never mention yourself."
             bcat-analysis--comparison-schema
@@ -545,7 +548,7 @@ Rules:
             (if bhasya
                 (concat
                  "- bhasya_translation: the Tibetan bhāṣya on this verse, given below the segments, translated whole from the Tibetan as it stands — not from the Sanskrit, and no copy of a translation of the Sanskrit bhāṣya: where the Tibetan words or construes it differently, the translation shows it; the key terms with the Tibetan (Wylie) in parentheses; \"\" when no bhāṣya is given.\n"
-                 "- bhasya_difference: the same as substantive_difference, for the bhāṣya — the Sanskrit bhāṣya against the Tibetan one, both given below the segments; \"\" when they do not differ in content or one of them is not given.\n")
+                 "- bhasya_difference: the same as substantive_difference, for the bhāṣya — the Sanskrit bhāṣya against the Tibetan one, both given below the segments, not the readings of the verse (that is substantive_difference); \"\" when the two bhāṣyas do not differ in content or one of them is not given — empty, never a sentence saying that they agree.\n")
               "")
             lang)))
 

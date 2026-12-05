@@ -413,6 +413,22 @@ answer names the reading the Tibetan renders and what the other says."
     (should (string-match-p "^- substantive_difference: .*goes with one of them" sys))
     (should (string-match-p "^- substantive_difference: .*which reading the Tibetan renders" sys))))
 
+(ert-deftest bcat-tibetan-prompt-leaves-no-difference-empty ()
+  "The second Tibetan request of MSA IX.64 on 4.12. (Opus 5.5, with the
+rule on readings) filled `bhasya_difference' with three sentences that
+end „No substantive difference exists between the two bhāṣyas on this
+verse“ — and spoke of the reading of the verse there.  The handout would
+print that under „Sanskrit and Tibetan differ“.  Both rules say it now:
+where there is no difference the field stays empty, no sentence says
+that the two agree; and the bhāṣya's field is about the two bhāṣyas, not
+about the readings of the verse."
+  (let ((plain (bcat-analysis-tibetan-system-prompt "en"))
+        (verse (bcat-analysis-tibetan-system-prompt "en" t)))
+    (dolist (sys (list plain verse))
+      (should (string-match-p "^- substantive_difference: .*never a sentence saying that" sys)))
+    (should (string-match-p "^- bhasya_difference: .*never a sentence saying that" verse))
+    (should (string-match-p "^- bhasya_difference: .*not the readings of the verse" verse))))
+
 (defun bcat-commentary-test--difference-texts (file)
   "(SENTENCE . BHASYA): what the sentence FILE says where Sanskrit and
 Tibetan differ in content — the body of its section, the *Difference:*
