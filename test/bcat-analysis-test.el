@@ -1012,6 +1012,57 @@ in one wording."
                           (bcat-commentary-system-prompt "en")))
       (should (string-match-p rule prompt)))))
 
+;; --- the stem of a verb by the table of verb stems (5.12.) ---
+
+(defconst bcat-analysis-test--verb-rows
+  '(("ston" "Present: {ston} CD.\nPast: {bstan} CD. {bstand} LZ.\nFuture: {bstan} CD.\nImperative: {ston} CD.")
+    ("sdud" "Present: {sdud} CD.\nPast: {bsdus} CD.\nFuture: {bsdu} CD.\nImperative: {sdus} CD."))
+  "Two verbs of Hill's lexicon as the Steinert database has them.")
+
+(ert-deftest bcat-analysis-tables-check-verb-stems ()
+  "5.12. (Prüfung MSA IX.64/65, Ursache 3): „V pf.“ stood at ston pa.
+The last cell of a Tibetan word's column is set by the table of verb
+stems (`bcat-verbs-check-function') — in the table a fetch builds from
+the answer's words, and in the tables of a file written before (C-c u L
+of a sentence file, of a commentary document).  What the table allows
+stays; without a table nothing changes."
+  (let* ((words '(((wylie . "bzo ston pa") (gloss . "displaying artistry") (function . "V pf. · verbal noun"))
+                  ((wylie . "dang") (gloss . "and") (function . "COM"))
+                  ((wylie . "bstan pa") (gloss . "shown") (function . "V pf."))))
+         (uchen "བཟོ་སྟོན་པ་དང་བསྟན་པ")
+         (bcat-verbs--index nil))
+    (bcat-verbs-load nil)
+    (let ((plain (bcat-analysis-gloss-table words uchen)))
+      (should (string-match-p "V pf\\. · verbal noun" plain))
+      (should (eq plain (bcat-analysis-tables-with-verb-stems plain)))
+      (should (equal plain (car (bcat-analysis-compact-tables plain))))
+      (bcat-verbs-load bcat-analysis-test--verb-rows)
+      ;; a fetch: the table from the answer's words
+      (let ((table (bcat-analysis-gloss-table words uchen)))
+        (should (string-match-p "V pres\\. · verbal noun" table))
+        (should-not (string-match-p "V pf\\. · verbal noun" table))
+        ;; bstan pa is a perfect
+        (should (string-match-p "| V pf\\. +|" table))
+        ;; C-c u L: the tables of a file written before
+        (let ((set (bcat-analysis-tables-with-verb-stems plain)))
+          (should (equal table set))
+          (should (eq set (bcat-analysis-tables-with-verb-stems set))))
+        (should (equal table (car (bcat-analysis-compact-tables plain))))))))
+
+(ert-deftest bcat-analysis-wording-findings-name-verb-stems ()
+  "5.12.: what the table of verb stems sets right in an answer is said
+after the fetch, word and reason — nothing is changed in silence."
+  (let ((bcat-verbs--index nil)
+        (parsed '((segments . (((num . 1888)
+                                (words . (((wylie . "bzo ston pa") (gloss . "displaying artistry")
+                                           (function . "V pf. · verbal noun"))
+                                          ((wylie . "dang") (gloss . "and") (function . "COM"))))))))))
+    (bcat-verbs-load bcat-analysis-test--verb-rows)
+    (should (equal '("Verbstamm nach Hills Tabelle gesetzt: bzo ston pa: „V pf.“ → „V pres.“ (ston: Präsens/Imperativ von ston pa)")
+                   (bcat-analysis-wording-findings parsed)))
+    (bcat-verbs-load nil)
+    (should-not (bcat-analysis-wording-findings parsed))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G

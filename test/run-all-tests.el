@@ -36,6 +36,12 @@ device).  Tests that need it bind it to t and stub the upload.")
 (defvar bcat-zettel-link-concepts nil)
 (defvar bcat-zettel-belege-auto nil)
 (defvar bcat-zettel-in-prompt nil)
+;; 5.12.: the labels of verb stems are checked against Hill's lexicon in
+;; the Steinert database (bcat-verbs) — not from the suite: an empty
+;; table, so nothing is looked up; the tests of the check bind their own.
+(defvar bcat-verbs--index nil)
+;; setq: whatever the load order (the Makefile loads the tool first)
+(setq bcat-verbs--index (make-hash-table :test 'equal))
 ;; 5.11.: C-c u G ends with the reading dossier — not from the suite.
 (defvar bcat-dossier-auto nil)
 (setq bcat-dossier-auto nil)

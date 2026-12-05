@@ -997,16 +997,42 @@ gdv.“ stood in print.  What an answer quotes from others
      parsed bcat-analysis--quoted-keys)
     (nreverse found)))
 
+(defun bcat-analysis-verb-findings (parsed)
+  "What the table of verb stems has against the functions of the Tibetan
+words of the answer PARSED (`bcat-verbs-check-function'): its findings,
+each once, in the order of the words.  The tables are built with the
+function set right (`bcat-analysis--checked-function'); this is what a
+fetch says about it."
+  (let ((found '()))
+    (when (fboundp 'bcat-verbs-check-function)
+      (cl-labels ((walk (value)
+                    (when (consp value)
+                      (let ((wylie (and (consp (car value)) (cdr (assq 'wylie value))))
+                            (fn (and (consp (car value)) (cdr (assq 'function value)))))
+                        (if (and (stringp wylie) (stringp fn))
+                            (let ((finding (plist-get (bcat-verbs-check-function wylie fn) :finding)))
+                              (when (and finding (not (member finding found)))
+                                (push finding found)))
+                          (let ((tail value))
+                            (while (consp tail)
+                              (walk (car tail))
+                              (setq tail (cdr tail)))))))))
+        (walk parsed)))
+    (nreverse found)))
+
 (defun bcat-analysis-wording-findings (&rest answers)
   "What to look at in the texts of ANSWERS (parsed answers; nil ones are
 skipped) before they are printed — lines in German for a message and
 the status of a fetch, nil when there is nothing.  Nothing is changed:
 the file has the text as it came."
-  (let ((own (delete-dups (apply #'append (mapcar #'bcat-analysis-self-corrections answers)))))
+  (let ((own (delete-dups (apply #'append (mapcar #'bcat-analysis-self-corrections answers))))
+        (verbs (delete-dups (apply #'append (mapcar #'bcat-analysis-verb-findings answers)))))
     (delq nil
           (list (and own
                      (concat "Selbstkorrektur im Text: "
-                             (mapconcat (lambda (c) (format "„%s“" c)) own ", ")))))))
+                             (mapconcat (lambda (c) (format "„%s“" c)) own ", ")))
+                (and verbs
+                     (concat "Verbstamm nach Hills Tabelle gesetzt: " (string-join verbs "; ")))))))
 
 (defun bcat-analysis-mixed-script-words (parsed)
   "The words in the texts of the answer PARSED that mix Latin letters
@@ -1472,12 +1498,23 @@ a Sanskrit word as in the padapāṭha."
   (let ((wylie (bcat-analysis--field w 'wylie)))
     (if (string-empty-p wylie) (bcat-analysis--field w 'word) wylie)))
 
+(defun bcat-analysis--checked-function (fn word)
+  "FN, the function of the Tibetan WORD (Wylie) in its table, with the
+label of a verb's stem and its dictionary form set by the table of verb
+stems (`bcat-verbs-check-function'; 5.12., MSA IX.64: „V pf.“ at ston
+pa) — FN itself where the table has nothing against it."
+  (or (and (fboundp 'bcat-verbs-check-function)
+           (plist-get (bcat-verbs-check-function word fn) :function))
+      fn))
+
 (defun bcat-analysis--word-function (w)
   "The last cell of the word W as the table shows it, before cutting —
 a Tibetan word's function without a repeated dictionary form
 \(`bcat-analysis--trim-lemma'), a Sanskrit word's form."
   (let ((fn (bcat-analysis--field w 'function)))
-    (bcat-analysis--trim-lemma (if (string-empty-p fn) (bcat-analysis--field w 'form) fn)
+    (bcat-analysis--trim-lemma (if (string-empty-p fn)
+                                   (bcat-analysis--field w 'form)
+                                 (bcat-analysis--checked-function fn (bcat-analysis--word-name w)))
                                (bcat-analysis--word-name w))))
 
 (defun bcat-analysis--function-overflow (words &optional lang)
@@ -1596,7 +1633,12 @@ when nothing changes."
                     (let* ((word (bcat-analysis-plain-cell
                                   (nth (if (string-match-p "[\u0F00-\u0FFF]" (car col)) 1 0) col)))
                            (fn (bcat-analysis-plain-cell (car (last col))))
-                           (sp (bcat-analysis--function-split (bcat-analysis--trim-lemma fn word) lang)))
+                           ;; 5.12.: a Tibetan verb's stem by the table of verb stems
+                           (sp (bcat-analysis--function-split
+                                (bcat-analysis--trim-lemma
+                                 (if (equal lang "bo") (bcat-analysis--checked-function fn word) fn)
+                                 word)
+                                lang)))
                       (when (cdr sp)
                         (push (format "/%s/: %s" word (cdr sp)) overflow))
                       (if (equal (car sp) fn)
@@ -1682,6 +1724,29 @@ has a shad."
     (cond ((and (= (length clean) (length columns)) (cl-every #'eq clean columns)) tables)
           (clean (bcat-analysis--layout-tables clean "bo"))
           (t ""))))
+
+(defun bcat-analysis-tables-with-verb-stems (tables)
+  "TABLES — the org tables of a Tibetan segment as a file holds them, the
+Uchen above the Wylie — with the stems of their verbs set by the table
+of verb stems (`bcat-analysis--checked-function'), laid out anew.
+5.12.: a commentary document written before is set right by C-c u L
+without a request.  TABLES itself when nothing changes."
+  (let ((columns (bcat-analysis--tables-columns tables)))
+    (if (not (bcat-analysis--uchen-row-p columns))
+        tables
+      (let* ((changed nil)
+             (new (mapcar (lambda (col)
+                            (let* ((fn (bcat-analysis-plain-cell (car (last col))))
+                                   (set (if (cdr (cdr col))
+                                            (bcat-analysis--checked-function
+                                             fn (bcat-analysis-plain-cell (nth 1 col)))
+                                          fn)))
+                              (if (equal set fn)
+                                  col
+                                (setq changed t)
+                                (append (butlast col) (list (tibetan-gloss-table--cell set))))))
+                          columns)))
+        (if changed (bcat-analysis--layout-tables new "bo") tables)))))
 
 (defun bcat-analysis-gloss-table (words &optional uchen)
   "The table of WORDS (Claude's word list): row 1 Wylie (with a
@@ -3606,6 +3671,7 @@ yā sā, yat-vakṣyati) change too few letters to show."
                    " · ")))))))
 
 (declare-function bcat-sandhi-line "bcat-sandhi" (samhita padapatha &optional lang))
+(declare-function bcat-verbs-check-function "bcat-verbs" (word function &optional lang))
 (declare-function bcat-sandhi-unverified "bcat-sandhi" (samhita padapatha))
 
 (defconst bcat-analysis--junction-check-words

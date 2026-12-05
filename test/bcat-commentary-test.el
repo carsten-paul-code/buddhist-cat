@@ -690,6 +690,31 @@ request; a second run changes nothing."
           (should (equal doc (bcat-relayout-file doc)))
           (should (equal text (bcat-sentence-test--text-of doc))))))))
 
+(ert-deftest bcat-commentary-relayout-checks-verb-stems ()
+  "5.12. (Prüfung MSA IX.64/65: „V pf.“ at ston pa in the Sthiramati
+document): C-c u L on a document written before sets the label of a
+verb's stem by the table of verb stems — in place, no request; a second
+pass changes nothing."
+  (bcat-commentary-test--with-msa
+    (make-directory cfolder t)
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+          (fired nil)
+          (bcat-verbs--index nil))
+      (bcat-verbs-load '(("ston" "Present: {ston} CD.\nPast: {bstan} CD.\nFuture: {bstan} CD.\nImperative: {ston} CD.")))
+      (with-temp-file doc
+        (insert (replace-regexp-in-string (regexp-quote "| V · verbal noun     | COM    |")
+                                          "| V pf. · verbal noun | COM    |"
+                                          bcat-commentary-test--shad-document t t)))
+      (should (string-match-p "V pf\\. · verbal noun" (bcat-sentence-test--text-of doc)))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (setq fired t))))
+        (should (equal doc (bcat-relayout-file doc)))
+        (let ((text (bcat-sentence-test--text-of doc)))
+          (should-not fired)
+          (should (string-match-p "| V pres\\. · verbal noun +| COM +|" text))
+          (should-not (string-match-p "V pf\\." text))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc))))))))
+
 (ert-deftest bcat-commentary-names-no-field ()
   "5.12.: the commentary's request has the rule against naming a field
 of the JSON, and C-c u L on a document written before takes such a name

@@ -678,8 +678,10 @@ line then has it in full and stays."
 
 (defun bcat-commentary--sentence-reglossed (section wylies)
   "SECTION — a `** Sentence N' of * Philology with its segments — with
-the shad off the words of its tables (`bcat-analysis-tables-without-shad')
-and each glossed line that of its segment's tables over the line as
+the shad off the words of its tables
+\(`bcat-analysis-tables-without-shad'), the stems of their verbs set by
+the table of verb stems (`bcat-analysis-tables-with-verb-stems'), and
+each glossed line that of its segment's tables over the line as
 transmitted (WYLIES, one per segment): `bcat-analysis-glossed-line'.
 The lines stay as they are when their number is not that of the
 segments and of WYLIES; a line stays when its segment has no table."
@@ -699,7 +701,9 @@ segments and of WYLIES; a line stays when its segment has no table."
             (progn (push nil words) (push segment segments))
           (let* ((from (match-beginning 1)) (to (match-end 1))
                  (tables (string-trim-right (match-string 1 segment)))
-                 (clean (bcat-analysis-tables-without-shad tables)))
+                 ;; 5.12. abends: and a verb's stem by the table of verb stems
+                 (clean (bcat-analysis-tables-with-verb-stems
+                         (bcat-analysis-tables-without-shad tables))))
             (push (bcat-analysis-table-words clean) words)
             (push (if (eq clean tables)
                       segment
