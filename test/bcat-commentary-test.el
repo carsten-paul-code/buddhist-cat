@@ -397,6 +397,22 @@ compare."
                     (append args '(("lnga pa 'dis ni/")
                                    ("anena pañcamena" "dṛṣṭāntena sādhayati /"))))))))
 
+(ert-deftest bcat-tibetan-prompt-counts-a-chosen-reading-as-difference ()
+  "The fetch of MSA IX.64 on 4.12. (Opus 5.5) left `substantive_difference'
+empty — at Carsten's own example: the Sanskrit as given reads
+„mahāmāyo[mahopāyo]“ (the transmitted reading with the editor's
+emendation in brackets), the Tibetan /thabs chen/ renders one of the
+two, so the model saw no difference and put the matter into
+`differences'.  The rule says so itself now: a Sanskrit with two
+readings — a variant, an emendation in brackets beside the transmitted
+one — whose Tibetan goes with one of them IS such a difference, and the
+answer names the reading the Tibetan renders and what the other says."
+  (dolist (sys (list (bcat-analysis-tibetan-system-prompt "en")
+                     (bcat-analysis-tibetan-system-prompt "en" t)))
+    (should (string-match-p "^- substantive_difference: .*emendation in brackets" sys))
+    (should (string-match-p "^- substantive_difference: .*goes with one of them" sys))
+    (should (string-match-p "^- substantive_difference: .*which reading the Tibetan renders" sys))))
+
 (defun bcat-commentary-test--difference-texts (file)
   "(SENTENCE . BHASYA): what the sentence FILE says where Sanskrit and
 Tibetan differ in content — the body of its section, the *Difference:*
