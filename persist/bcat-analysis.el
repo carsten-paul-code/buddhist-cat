@@ -179,7 +179,16 @@ sentence, the system prompt stays (the cache)."
           (if refs
               (mapconcat (lambda (r) (format "=== %s ===\n%s" (car r) (string-trim (cdr r))))
                          refs "\n")
-            "none")))
+            "none")
+          ;; 5.12. (MSA IX.64: the own translation was DharmaMitra's word
+          ;; for word): said where the machine's text stands
+          (let ((machines (cl-remove-if-not
+                           (lambda (n) (member n bcat-analysis-machine-references))
+                           (mapcar #'car refs))))
+            (if machines
+                (format "\n(%s: a machine translation — quote its part for each segment, but translate from the original yourself.)"
+                        (string-join machines ", "))
+              ""))))
 
 (defun bcat-analysis-sigla (names &optional declared reserved)
   "The sigla of the comparison for the reference NAMES: ((NAME . SIGLUM)
@@ -943,10 +952,12 @@ the JSON named (`bcat-analysis-without-field-names')."
 
 (defconst bcat-analysis--print-rule-list
   '("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“)."
-    "- Write your final judgement only, and never correct yourself in the text (no „bhūte kṛdanta — actually gdv.“, no „or rather“): decide before you write. Where two analyses stay possible, name both and say which you prefer and why.")
-  "The rules for what stands in print — one wording for every analysis
-\(Tibetan, Sanskrit, the Tibetan of a pair, the commentary), each a line
-of the prompts' rules.  5.12. (Prüfung der Handouts MSA IX.64/65).")
+    "- Write your final judgement only, and never correct yourself in the text (no „bhūte kṛdanta — actually gdv.“, no „or rather“): decide before you write. Where two analyses stay possible, name both and say which you prefer and why."
+    "- Your translation is your own, made from the original word by word. A machine translation among the reference translations is no source for it: never take over its sentences, and where your wording coincides with it through a whole segment, go through that segment against the original once more. The tool compares the two and reports the segments that are the machine's word for word.")
+  "The rules every analysis shares — what stands in print, and whose
+words its translation is —, one wording for the Tibetan, the Sanskrit,
+the Tibetan of a pair and the commentary, each a line of the prompts'
+rules.  5.12. (Prüfung der Handouts MSA IX.64/65).")
 
 (defun bcat-analysis--print-rules ()
   "The lines of `bcat-analysis--print-rule-list' for a system prompt,
@@ -1014,6 +1025,50 @@ gdv.“ stood in print.  What an answer quotes from others
      parsed bcat-analysis--quoted-keys)
     (nreverse found)))
 
+(defun bcat-analysis--translation-words (text)
+  "The words of the translation TEXT for comparing two translations:
+without what stands in parentheses (the key terms with their original)
+and in brackets (what is supplied), without marks, in small letters."
+  (let ((plain (replace-regexp-in-string
+                "\\[[^][]*\\]" " "
+                (replace-regexp-in-string "([^()]*)" " " (or text "")))))
+    (split-string (downcase plain) "[^[:alnum:]]+" t)))
+
+(defun bcat-analysis-machine-copies (parsed)
+  "The segments of the answer PARSED whose own translation is a machine
+translation's word for word (`bcat-analysis-machine-references';
+`bcat-analysis--translation-words'): a plist — :name the machine, :copied
+the segments' numbers, :compared how many segments could be compared
+\(both translations of five words or more).  nil when fewer than three
+are alike: a short clause is soon translated alike.  5.12. (Prüfung MSA
+IX.64/65): from sentence 809 on the Sthiramati document's translation
+was DharmaMitra's with the key terms set in parentheses."
+  (let ((copied '()) (compared 0) (name nil))
+    (cl-labels ((walk (value)
+                  (when (consp value)
+                    (let ((own (and (consp (car value)) (cdr (assq 'translation value))))
+                          (refs (and (consp (car value)) (cdr (assq 'references value)))))
+                      (if (and (stringp own) (consp refs))
+                          (let ((words (bcat-analysis--translation-words own)))
+                            (dolist (r refs)
+                              (let ((who (and (consp r) (cdr (assq 'name r))))
+                                    (text (and (consp r) (cdr (assq 'text r)))))
+                                (when (and (member who bcat-analysis-machine-references)
+                                           (stringp text))
+                                  (let ((theirs (bcat-analysis--translation-words text)))
+                                    (when (and (>= (length words) 5) (>= (length theirs) 5))
+                                      (setq compared (1+ compared))
+                                      (when (equal words theirs)
+                                        (setq name (or name who))
+                                        (push (bcat-analysis--num value) copied))))))))
+                        (let ((tail value))
+                          (while (consp tail)
+                            (walk (car tail))
+                            (setq tail (cdr tail)))))))))
+      (walk parsed))
+    (when (>= (length copied) 3)
+      (list :name name :copied (nreverse copied) :compared compared))))
+
 (defun bcat-analysis-verb-findings (parsed)
   "What the table of verb stems has against the functions of the Tibetan
 words of the answer PARSED (`bcat-verbs-check-function'): its findings,
@@ -1043,13 +1098,23 @@ skipped) before they are printed — lines in German for a message and
 the status of a fetch, nil when there is nothing.  Nothing is changed:
 the file has the text as it came."
   (let ((own (delete-dups (apply #'append (mapcar #'bcat-analysis-self-corrections answers))))
-        (verbs (delete-dups (apply #'append (mapcar #'bcat-analysis-verb-findings answers)))))
+        (verbs (delete-dups (apply #'append (mapcar #'bcat-analysis-verb-findings answers))))
+        (copies (delq nil (mapcar #'bcat-analysis-machine-copies answers))))
     (delq nil
-          (list (and own
-                     (concat "Selbstkorrektur im Text: "
-                             (mapconcat (lambda (c) (format "„%s“" c)) own ", ")))
-                (and verbs
-                     (concat "Verbstamm nach Hills Tabelle gesetzt: " (string-join verbs "; ")))))))
+          (append
+           (list (and own
+                      (concat "Selbstkorrektur im Text: "
+                              (mapconcat (lambda (c) (format "„%s“" c)) own ", ")))
+                 (and verbs
+                      (concat "Verbstamm nach Hills Tabelle gesetzt: " (string-join verbs "; "))))
+           (mapcar (lambda (c)
+                     (let ((nums (plist-get c :copied)))
+                       (format "Übersetzung wortgleich mit %s: %d von %d Segmenten (%s%s) — am Original prüfen oder neu abrufen"
+                               (plist-get c :name) (length nums) (plist-get c :compared)
+                               (mapconcat (lambda (n) (format "⟦%s⟧" n))
+                                          (cl-subseq nums 0 (min 6 (length nums))) " ")
+                               (if (> (length nums) 6) " …" ""))))
+                   copies)))))
 
 (defun bcat-analysis-mixed-script-words (parsed)
   "The words in the texts of the answer PARSED that mix Latin letters

@@ -1090,6 +1090,72 @@ the form is, and its example cites the verb spangs is of: spong ba
     (should (string-match-p "V pf\\. (spong ba)" rule))
     (should-not (string-match-p "'pong" rule))))
 
+;; --- the own translation is not the machine's (5.12.) ---
+
+(defun bcat-analysis-test--copy-segment (num own machine &optional scholar)
+  "A segment NUM of an answer: its translation OWN, DharmaMitra's part
+MACHINE, and SCHOLAR's (Thurman 2004) when given."
+  `((num . ,num) (translation . ,own)
+    (references . (((name . "DharmaMitra") (text . ,machine))
+                   ,@(and scholar `(((name . "Thurman 2004") (text . ,scholar))))))))
+
+(ert-deftest bcat-analysis-machine-copies ()
+  "5.12. (Prüfung MSA IX.64/65, Ursache 8): from sentence 809 on the own
+translation of the Sthiramati document was DharmaMitra's word for word,
+with the key terms set in parentheses (24 of 41 segments).  The
+segments whose translation is a machine translation's — but for what
+stands in parentheses and brackets, marks and capitals — are found; a
+few words alike are no copy (under five words nothing is compared, and
+under three such segments nothing is said), nor is agreement with a
+scholar's translation."
+  (let* ((copied (list (bcat-analysis-test--copy-segment
+                        1904 "the immeasurable enjoyment bodies (rdzogs par longs spyod pa'i sku: saṃbhogakāya) are also condensed into the enjoyment body, \\\\"
+                        "the immeasurable enjoyment bodies are also condensed into the enjoyment body,")
+                       (bcat-analysis-test--copy-segment
+                        1914 "That which possesses the foundation for those [two bodies] is the dharma body (chos kyi sku),"
+                        "That which possesses the foundation for those is the *dharma body*,")
+                       (bcat-analysis-test--copy-segment
+                        1923 "Because all Tathāgatas are equal and undifferentiated through the three bodies,"
+                        "because all Tathāgatas are equal and undifferentiated through the three bodies,"
+                        "Because all Tathāgatas are equal and undifferentiated through the three bodies,")))
+         (own (list (bcat-analysis-test--copy-segment
+                     1888 "Because this emanation body constantly displays artistry,"
+                     "Because, by constantly displaying artistry,")
+                    ;; three words: not compared
+                    (bcat-analysis-test--copy-segment 1917 "In the sūtras," "In the sūtras,")))
+         (parsed `((sentences . (((num . 809) (segments . ,(append own copied))))))))
+    (should (equal '(:name "DharmaMitra" :copied (1904 1914 1923) :compared 4)
+                   (bcat-analysis-machine-copies parsed)))
+    (should (equal '("Übersetzung wortgleich mit DharmaMitra: 3 von 4 Segmenten (⟦1904⟧ ⟦1914⟧ ⟦1923⟧) — am Original prüfen oder neu abrufen")
+                   (bcat-analysis-wording-findings parsed)))
+    ;; two alike: nothing is said
+    (should-not (bcat-analysis-machine-copies `((segments . ,(append own (cdr copied))))))
+    ;; alike with a scholar's translation only: nothing
+    (should-not (bcat-analysis-machine-copies
+                 `((segments . ,(mapcar (lambda (s)
+                                          (let ((text (alist-get 'translation s)))
+                                            `((num . ,(alist-get 'num s)) (translation . ,text)
+                                              (references . (((name . "Thurman 2004") (text . ,text)))))))
+                                        copied)))))
+    (should-not (bcat-analysis-machine-copies nil))))
+
+(ert-deftest bcat-analysis-prompts-ask-for-an-own-translation ()
+  "5.12.: every analysis is told that a machine translation among the
+references is no source for its own, and a request that carries one
+says so at the references."
+  (require 'bcat-commentary)
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)
+                        (bcat-commentary-system-prompt "en")))
+    (should (string-match-p "A machine translation among the reference translations is no source" prompt)))
+  (let ((note "(DharmaMitra: a machine translation — quote its part for each segment, but translate from the original yourself.)"))
+    (should (string-match-p (regexp-quote note)
+                            (bcat-analysis--references-block '(("Lindtner 1981" . "x") ("DharmaMitra" . "y")))))
+    (should-not (string-match-p "machine translation"
+                                (bcat-analysis--references-block '(("Lindtner 1981" . "x")))))
+    (should-not (string-match-p "machine translation" (bcat-analysis--references-block nil)))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G
