@@ -96,7 +96,8 @@ section of the first level, its headings one level up.  TEXT without
                   (t
                    (setq wrapper nil)
                    (when (and (not sentence) (not segments)
-                              (member title '("Concepts" "Tibetan rendering" "Translations compared")))
+                              (member title '("Concepts" "Sanskrit and Tibetan differ" "Tibetan rendering"
+                                              "Translations compared")))
                      (setq sentence t)
                      (push "* Sentence" out))
                    (when (and (not segments)
@@ -361,7 +362,10 @@ Claude divided into sense units."
     ;; 5.11.: Vasubandhu's translation, under ** Bhāṣya only.
     (let ((bhasya (bcat-relayout--section (or (bcat-relayout--section text 1 "Commentary") "") 2 "Bhāṣya")))
       (when (and bhasya (string-match "^\\*Translation:\\* \\(.*\\(?:\n.+\\)*\\)" bhasya))
-        (push (cons 'bhasya-translation (match-string 1 bhasya)) out)))
+        (push (cons 'bhasya-translation (match-string 1 bhasya)) out))
+      ;; 4.12.: where the two bhāṣyas differ in content
+      (when (and bhasya (string-match "^\\*Difference:\\* \\(.*\\(?:\n.+\\)*\\)" bhasya))
+        (push (cons 'bhasya-difference (match-string 1 bhasya)) out)))
     (when (string-match "^#\\+LAST_ANALYZED:[ \t]*\\(.+\\)$" text)
       (push (cons 'last-analyzed (string-trim (match-string 1 text))) out))
     (unless (alist-get 'verse base)
@@ -401,6 +405,9 @@ Claude divided into sense units."
                              (bcat-analysis-footnotes-last (car compared))
                              (or bcat-analysis-comparison-language (alist-get 'target-lang base) "en")))
                    (funcall field 'rendering (or (bcat-relayout--section text 2 "Tibetan rendering")))
+                   ;; 4.12.: where Sanskrit and Tibetan differ in content
+                   (funcall field 'substantive-difference
+                            (bcat-relayout--section text 2 "Sanskrit and Tibetan differ"))
                    ;; 19.11.: without the drawer that folds it — the
                    ;; template sets it
                    (funcall field 'word-analysis

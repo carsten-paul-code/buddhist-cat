@@ -1818,10 +1818,12 @@ reference translations of the Tibetan, the Tibetan source's
 #+TIBETAN_CLAUDE_CONTEXT and the zettels of the Tibetan terms
 \(`bcat-sentence--context-with-zettels').  A verse pair (MSA: the
 Tibetan file has the bhāṣya below the verse) asks for the translation
-of the Tibetan bhāṣya too (3.12.)."
+of the Tibetan bhāṣya too (3.12.) and, the Sanskrit bhāṣya beside it,
+where the two differ in content (4.12.)."
   (let* ((n (plist-get sentence :sent-num))
          (bhasya (and (bcat-sentence--paired-p source-file)
                       (bcat-sentence--verse-mode-p source-file)))
+         (texts (and bhasya (bcat-sentence--bhasya-texts n source-file)))
          (meta (ignore-errors (tibetan-analysis--read-source-metadata source-file)))
          (partner (bcat-sentence-parallel-source source-file))
          (pmeta (ignore-errors (tibetan-analysis--read-source-metadata partner)))
@@ -1843,7 +1845,9 @@ of the Tibetan bhāṣya too (3.12.)."
             (or (plist-get pmeta :claude-context) (plist-get meta :claude-context)))
            (bcat-sentence--second-language sentence source-file)
            nil
-           (and bhasya (cdr (bcat-sentence--bhasya-texts n source-file)))))))
+           (cdr texts)
+           ;; 4.12.: the Sanskrit one beside it, to compare (bhasya_difference)
+           (car texts)))))
 
 (defun bcat-sentence--tibetan-land (file sentence source-file refs parsed trefs response)
   "Finish the bilingual FILE with the Tibetan answer RESPONSE (PARSED the

@@ -29,11 +29,19 @@ samples/Bilingual-Tibetan.org.
 Reihenfolge seit 31.10. abends (Carsten, TĀ 1006, „die Anpassungen sind
 aber generisch“) wie in sanskrit.org: * Text (Original, Segmenttabellen,
 Übersetzung, zweite Sprache; seit 1.11. je Segment auch die andere
-Sprache, s. u.) / * Sentence (Grammar, Concepts, Tibetan rendering,
+Sprache, s. u.) / * Sentence (Grammar, Concepts, Sanskrit and Tibetan
+differ, Tibetan rendering,
 Translations compared) / * Segments (der Rest je Segment) / * Commentary
 (was rein muss: die Kommentar-Links je Segment, der Bhāṣya mit Hint) /
 * Further Reading (Sanderson u. ä.).  Unter * Text oben das Original
 in seiner Schrift: Devanāgarī über der überlieferten Zeile bzw. Uchen.
+„Sanskrit and Tibetan differ“ (Carsten 4.12., nach der Lektüre von
+msa-IX.64.pdf): nur wo der tibetische Abruf eine INHALTLICHE Differenz
+nennt (substantive-difference; IX.64 mahāmāya gegen thabs chen) — sonst
+keine Überschrift; beim Bhāṣya ebenso die Zeile *Difference:*
+(bhasya-difference).  Formales (Wortstellung, aufgelöste Komposita)
+bleibt bei den Unterschieden je Segment.  Das Lese-Handout zeigt beides
+in Teil 1 als Hinweis nach der Übersetzung des Tibetischen.
 Seit 1.11. mittags (zweite Fassung; Carsten: beide Sprachen je Segment
 waren „nicht gut handelbar“ — AS 2: 41 tibetische Segmente, 21 Seiten —
 „Dann trennen wir das bitte wieder. Erst Sanskrit, dann Tibetisch …
@@ -250,6 +258,11 @@ sie aus der Gliederung neu; ohne Gliederung gibt es sie nicht.
 
 {{/concepts}}
 {{/segments}}
+{{#substantive-difference}}
+** Sanskrit and Tibetan differ
+{{substantive-difference}}
+
+{{/substantive-difference}}
 {{#rendering}}
 ** Tibetan rendering
 {{rendering}}
@@ -300,6 +313,10 @@ sie aus der Gliederung neu; ohne Gliederung gibt es sie nicht.
 {{/bhasya-sanskrit-p}}
 *Translation:* {{bhasya-translation}}
 
+{{#bhasya-difference}}
+*Difference:* {{bhasya-difference}}
+
+{{/bhasya-difference}}
 *Hint:* {{bhasya-hint}}
 
 {{/bhasya-p}}

@@ -365,6 +365,109 @@ one bilingual file) the prompt is as before."
             36 "MSA IX.16" '((92 "yathā" "Just as")) '((139 "ཇི་ལྟར" "ji ltar")) nil
             nil nil nil '("lnga pa 'dis ni/" "dpes sgrub par byed do/ /")))))
 
+(ert-deftest bcat-tibetan-prompt-asks-for-the-difference-in-content ()
+  "Carsten 4.12. (after reading msa-IX.64.pdf, through the MSA session):
+the reader is to be told, before any analysis, where Sanskrit and
+Tibetan differ in content — or could be read so (IX.64 /mahāmāya/
+against /thabs chen/); what is merely formal stays with the differences
+of the analysis.  The Tibetan request of every bilingual sentence asks
+for `substantive_difference' (\"\" where there is none); that of a verse
+pair for `bhasya_difference' too, and gets the Sanskrit bhāṣya to
+compare."
+  (let ((plain (bcat-analysis-tibetan-system-prompt "en"))
+        (verse (bcat-analysis-tibetan-system-prompt "en" t)))
+    (dolist (sys (list plain verse))
+      (should (string-match-p (regexp-quote "\"rendering\": \"…\", \"substantive_difference\": \"…\"") sys))
+      (should (string-match-p "^- substantive_difference: .*\"\" when" sys))
+      (should (string-match-p "^- substantive_difference: .*word order" sys)))
+    (should-not (string-match-p "bhasya" plain))
+    (should (string-match-p (regexp-quote "\"bhasya_difference\": \"…\"") verse))
+    (should (string-match-p "^- bhasya_difference: " verse)))
+  (let ((args '(36 "MSA IX.16" ((92 "yathā" "Just as")) ((139 "ཇི་ལྟར" "ji ltar")) nil nil nil nil)))
+    ;; without a Sanskrit bhāṣya the prompt is as before
+    (should-not (string-match-p "to compare"
+                                (apply #'bcat-analysis-tibetan-user-prompt
+                                       (append args '(("lnga pa 'dis ni/"))))))
+    (should (string-match-p
+             (regexp-quote (concat "\n\nBhāṣya on this verse — Sanskrit, to compare (bhasya_difference):\n"
+                                   "anena pañcamena dṛṣṭāntena sādhayati /"
+                                   "\n\nBhāṣya on this verse — Tibetan, to translate (bhasya_translation):\n"
+                                   "lnga pa 'dis ni/"))
+             (apply #'bcat-analysis-tibetan-user-prompt
+                    (append args '(("lnga pa 'dis ni/")
+                                   ("anena pañcamena" "dṛṣṭāntena sādhayati /"))))))))
+
+(defun bcat-commentary-test--difference-texts (file)
+  "(SENTENCE . BHASYA): what the sentence FILE says where Sanskrit and
+Tibetan differ in content — the body of its section, the *Difference:*
+under its bhāṣya; nil for what it does not have."
+  (let ((text (bcat-sentence-test--text-of file)))
+    (cons (and (string-match "^\\*\\* Sanskrit and Tibetan differ\n\\(.*\\)\n\n\\*\\* Tibetan rendering$" text)
+               (match-string 1 text))
+          (and (string-match "^\\*\\*\\* Bhāṣya\n" text)
+               (string-match "^\\*Translation:\\* .*\n\n\\*Difference:\\* \\(.*\\)\n\n\\*Hint:\\* "
+                             text (match-end 0))
+               (match-string 1 text)))))
+
+(ert-deftest bcat-verse-difference-in-content-lands ()
+  "Carsten 4.12.: what the Tibetan answer says of a difference in content
+stands in both files of the pair — `substantive_difference' as
+** Sanskrit and Tibetan differ, before ** Tibetan rendering;
+`bhasya_difference' under *** Bhāṣya as *Difference:*, after its
+translation.  The request gets the Sanskrit bhāṣya.  C-c u L keeps both,
+from the answer kept and from the file alone.  An answer without them:
+no heading, no line."
+  (let ((verse "The Sanskrit speaks of the image (/bimba/) of the Buddha, the Tibetan of his body (/sku/).")
+        (bhasya "The Tibetan bhāṣya leaves out /pañcamena/."))
+    (bcat-commentary-test--with-msa
+      (let ((bo (replace-regexp-in-string
+                 "\"rendering\": "
+                 (format "\"substantive_difference\": \"%s\", \"bhasya_difference\": \"%s\", \"rendering\": "
+                         verse bhasya)
+                 bcat-commentary-test--verse-answer-bo t t))
+            ;; with the translation of the bhāṣya, as every fetch since 5.11.
+            (sa (replace-regexp-in-string
+                 "\"bhasya_hint\": "
+                 "\"bhasya_translation\": \"Now the fifth verse: by this fifth one …\", \"bhasya_hint\": "
+                 bcat-commentary-test--verse-answer-sa t t)))
+        (bcat-sentence-test--with-stubs
+            (lambda (kind)
+              (cond ((equal kind "bcat-tibetan") bo)
+                    ((string-prefix-p "bcat-commentary" kind) bcat-commentary-test--answer-16)
+                    (t sa)))
+          (bcat-sentence-test--fetch-n src 36)
+          (let ((pr (nth (cl-position "bcat-tibetan" kinds :test #'equal) prompts)))
+            (should (string-match-p
+                     (regexp-quote (concat "\n\nBhāṣya on this verse — Sanskrit, to compare (bhasya_difference):\n"
+                                           "atha pañcamaḥ ślokaḥ / anena pañcamena sarvagatatve"))
+                     (cdr pr))))
+          (dolist (f (list (tibetan-sentence--filepath 36 folder src)
+                           (tibetan-sentence--filepath 64 tfolder tsrc)))
+            (should (equal (cons verse bhasya) (bcat-commentary-test--difference-texts f)))
+            ;; C-c u L, with the answer kept …
+            (bcat-relayout-file f)
+            (should (equal (cons verse bhasya) (bcat-commentary-test--difference-texts f)))
+            ;; … and from the file alone
+            (delete-file (bcat-sentence--answers-file f))
+            (bcat-relayout-file f)
+            (should (equal (cons verse bhasya) (bcat-commentary-test--difference-texts f)))
+            (let ((ctx (plist-get (bcat-relayout-file-context f) :context)))
+              (should (equal verse (alist-get 'substantive-difference ctx)))
+              (should (equal bhasya (alist-get 'bhasya-difference ctx))))))))
+    ;; an answer without them
+    (bcat-commentary-test--with-msa
+      (bcat-sentence-test--with-stubs
+          (lambda (kind)
+            (cond ((equal kind "bcat-tibetan") bcat-commentary-test--verse-answer-bo)
+                  ((string-prefix-p "bcat-commentary" kind) bcat-commentary-test--answer-16)
+                  (t bcat-commentary-test--verse-answer-sa)))
+        (bcat-sentence-test--fetch-n src 36)
+        (dolist (f (list (tibetan-sentence--filepath 36 folder src)
+                         (tibetan-sentence--filepath 64 tfolder tsrc)))
+          (let ((text (bcat-sentence-test--text-of f)))
+            (should (string-match-p "^\\*\\* Tibetan rendering$" text))
+            (should-not (string-match-p "Sanskrit and Tibetan differ\\|\\*Difference:\\*" text))))))))
+
 (defconst bcat-commentary-test--padas
   '((139 . "ji ltar chu yi snod chag na/ /")
     (140 . "zla ba'i gzugs brnyan mi snang ba/ /")
