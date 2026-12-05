@@ -124,7 +124,7 @@ when the segment begins with the marker (the explanation after it)."
     (cond ((and pos (> pos 0)) (cl-subseq syllables 0 pos))
           ((and (null pos) (member (car next) bcat-commentary--quote-markers)) syllables))))
 
-(defun bcat-commentary-lemmata (segments padas &optional bhasya)
+(defun bcat-commentary-lemmata (segments padas &optional bhasya following)
   "The lemmata among the commentary SEGMENTS ((NUM . WYLIE) …, in
 order): ((NUM PADA . READINGS) …).  A segment is a lemma when it
 consists of a pāda's wording (`bcat-commentary-lemma', READINGS its
@@ -133,12 +133,15 @@ word order, often part of a pāda — when it is marked as a quotation
 \(`bcat-commentary--marked-quotation') and at least half of the quoted
 words, two at least, stand in one pāda (in order), more of them than in
 the BHASYA (Wylie strings: a quotation of the bhāṣya is no verse lemma);
-READINGS is then `free'."
+READINGS is then `free'.  FOLLOWING: the pādas of the verse that
+follows (5.12.) — a segment that consists of the wording of one is its
+lemma; a free quotation of that verse is not looked for (its words
+stand in many a sentence — Claude sees the verse in the request)."
   (let ((bseq (cl-mapcan #'bcat-commentary--syllables (copy-sequence bhasya)))
         (out '()))
     (cl-loop for (seg . rest) on segments
              for next = (and rest (bcat-commentary--syllables (cdar rest)))
-             do (let ((hit (or (bcat-commentary-lemma (cdr seg) padas)
+             do (let ((hit (or (bcat-commentary-lemma (cdr seg) (append padas following))
                                (let ((q (bcat-commentary--marked-quotation
                                          (bcat-commentary--syllables (cdr seg)) next))
                                      (best nil))
@@ -356,6 +359,37 @@ SECTION covers."
                                        (member (plist-get s :section-label) covered)))
                       (bcat-sentence--sentences lead))))
 
+(defun bcat-commentary--following-verses (section lead commentary-source)
+  "The verse sentences (plists) of LEAD in the verse Section after the
+last one the commentary SECTION covers: the verse that follows.  5.12.,
+review of MSA IX.64/65: a commentator goes on to the next verse within
+a passage — Sthiramati's Section on IX.64–65 quotes and explains
+IX.66ab —, and nothing knew that verse.  nil when none follows, and for
+the bhāṣya (`bcat-commentary-bhasya-p'), whose Section is its verse's
+alone."
+  (unless (bcat-commentary-bhasya-p commentary-source)
+    (let* ((covered (bcat-commentary--covered section lead commentary-source))
+           (next (and covered
+                      (cadr (member (car (last covered))
+                                    (bcat-commentary--section-labels lead))))))
+      (and next
+           (cl-remove-if-not (lambda (s) (and (plist-get s :verse)
+                                              (equal (plist-get s :section-label) next)))
+                             (bcat-sentence--sentences lead))))))
+
+(defun bcat-commentary--following (section lead commentary-source)
+  "The verse that follows the commentary SECTION as its request names it:
+\(NAME PADAS . SANSKRIT) — its name („MSA IX.66“), its Tibetan pādas
+\((NUM . WYLIE) …) and its Sanskrit lines — or nil
+\(`bcat-commentary--following-verses')."
+  (let ((next (bcat-commentary--following-verses section lead commentary-source)))
+    (and next
+         (cons (mapconcat (lambda (v) (plist-get v :verse)) next ", ")
+               (cons (bcat-commentary--padas next lead)
+                     (cl-loop for v in next
+                              append (mapcar (lambda (g) (string-trim (cdr g)))
+                                             (plist-get v :segs))))))))
+
 (defun bcat-commentary--sentences (section commentary-source)
   "The sentences of the commentary in SECTION of COMMENTARY-SOURCE — not
 the root verses a source may have with it (:VERSE:, Phywa pa's: the
@@ -412,7 +446,9 @@ of LEAD."
               append (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
                              (plist-get s :segs)))
      (bcat-commentary--padas verses lead)
-     (bcat-commentary--tibetan-bhasya verses lead))))
+     (bcat-commentary--tibetan-bhasya verses lead)
+     (bcat-commentary--padas
+      (bcat-commentary--following-verses section lead commentary-source) lead))))
 
 (defun bcat-commentary--pada-file (pada verses lead)
   "The Tibetan verse file that holds the pāda PADA of the Sanskrit
@@ -444,22 +480,31 @@ language of the verse; WITNESS nil)."
           ((bcat-commentary-bhasya-p commentary-source) (cons "the Bhāṣya" t))
           (t (list (bcat-commentary--short-author commentary-source))))))
 
-(defun bcat-commentary--lemma-line (hit verses lead doc &optional reader)
+(defun bcat-commentary--lemma-line (hit verses lead doc &optional reader following)
   "The *Lemma:* text of a segment of the commentary document DOC from
 HIT (PADA . READINGS): the pāda with a link into its Tibetan verse file
 \(and the Sanskrit segment, once known), how it is read there — by
-READER (`bcat-commentary--reader')."
+READER (`bcat-commentary--reader').  FOLLOWING: the verses that follow
+VERSES (`bcat-commentary--following-verses') — a pāda of theirs is
+named as the following verse's („following verse (MSA IX.66), …“), with
+the link once that verse has its Tibetan file."
   (let* ((pada (car hit))
-         (where (bcat-commentary--pada-file pada verses lead))
-         (skt-file (let ((v (cl-find-if (lambda (v)
-                                          (assq pada (plist-get (bcat-sentence--parallel-sentence
-                                                                 (plist-get v :sent-num) lead)
-                                                                :segs)))
-                                        verses)))
-                     (and v (tibetan-sentence--filepath (plist-get v :sent-num)
-                                                        (bcat-sentence--analysis-folder lead)
-                                                        lead)))))
-    (concat "verse, "
+         (of (lambda (vs)
+               (cl-find-if (lambda (v)
+                             (assq pada (plist-get (bcat-sentence--parallel-sentence
+                                                    (plist-get v :sent-num) lead)
+                                                   :segs)))
+                           vs)))
+         (own (funcall of verses))
+         (next (and (not own) (funcall of following)))
+         (v (or own next))
+         (where (let ((w (and v (bcat-commentary--pada-file pada (list v) lead))))
+                  ;; the following verse may not be analysed yet
+                  (and w (or own (file-exists-p (car w))) w)))
+         (skt-file (and v (tibetan-sentence--filepath (plist-get v :sent-num)
+                                                      (bcat-sentence--analysis-folder lead)
+                                                      lead))))
+    (concat (if next (format "following verse (%s), " (plist-get next :verse)) "verse, ")
             (if (car where)
                 (format "[[file:%s::Segment %d][Tib. %d]]" (bcat-commentary--rel (car where) doc) pada pada)
               (format "Tib. %d" pada))
@@ -840,6 +885,7 @@ existing document (user slots, `created')."
            (doc (bcat-commentary-file section commentary-source))
            (reader (bcat-commentary--reader commentary-source))
            (verses (bcat-commentary--verses section lead commentary-source))
+           (following (bcat-commentary--following-verses section lead commentary-source))
            (sentences (bcat-commentary--sentences section commentary-source))
            (lemmata (or lemmata (bcat-commentary-lemmata-for section commentary-source)))
            (date (format-time-string "%Y-%m-%d"))
@@ -879,7 +925,8 @@ existing document (user slots, `created')."
                                       (let ((hit (cdr (assq (car g) lemmata))))
                                         (append (bcat-sentence--tibetan-segment g)
                                                 `((lemma . ,(and hit (bcat-commentary--lemma-line
-                                                                      hit verses lead doc reader)))))))
+                                                                      hit verses lead doc reader
+                                                                      following)))))))
                                     (plist-get s :segs))))
                   `((num . ,(plist-get s :sent-num))
                     (segments . ,segs)
@@ -926,6 +973,32 @@ quotations in the commentator's own wording."
           (push (list seg (string-to-number (match-string 1 block))) out))
         (setq pos end)))
     (nreverse out)))
+
+(defun bcat-commentary-following-finding (doc)
+  "What to say when the commentary document DOC quotes the verse that
+follows its own (its *Lemma:* lines „following verse (MSA IX.66), …“):
+„geht zum Folgevers MSA IX.66 über (⟦1920⟧ ⟦1921⟧) — Abschnittsgrenze
+in savbh-9-cat.org prüfen“, or nil.  5.12., review of MSA IX.64/65: the
+commentary on IX.66ab stood in the Section of IX.64–65 and so in the
+documents of both verses — where a Section of the commentary begins is
+set in its source, by hand."
+  (let ((text (bcat-commentary-doc-text doc)) (pos 0) (name nil) (segs '()))
+    (while (string-match "^\\*\\*\\* Segment \\([0-9]+\\)$" text pos)
+      (let* ((seg (match-string 1 text))
+             (start (match-end 0))
+             (end (if (string-match "^\\*\\{1,3\\} " text start) (match-beginning 0) (length text)))
+             (block (substring text start end)))
+        (when (string-match "^\\*Lemma:\\* following verse (\\([^)\n]+\\))" block)
+          (unless name (setq name (match-string 1 block)))
+          (push (format "⟦%s⟧" seg) segs))
+        (setq pos end)))
+    (and segs
+         (format "geht zum Folgevers %s über (%s) — Abschnittsgrenze in %s prüfen"
+                 name (string-join (nreverse segs) " ")
+                 (let ((src (bcat-sentence--header-value doc "SOURCE")))
+                   (if (and src (string-match "\\]\\[\\([^]/]+?\\) / " src))
+                       (match-string 1 src)
+                     "der Quelle"))))))
 
 (defun bcat-commentary-verse-links (sent-num source-file assignment)
   "The Sthiramati lines of the verse SENT-NUM of the verse SOURCE-FILE
@@ -1004,7 +1077,7 @@ each segment, the grammar of each sentence.  Constant per document."
 
 Rules:
 - segments: one entry per given segment, same numbers, same order.
-- lemma: when the segment quotes the verse — the commentator's lemma, also in his own wording or word order or only in part — the number in square brackets of the verse line it quotes (e.g. 459 for [459]); 0 when it quotes none.  A quotation of the prose commentary (bhāṣya) is no lemma.
+- lemma: when the segment quotes the verse — the commentator's lemma, also in his own wording or word order or only in part — the number in square brackets of the verse line it quotes (e.g. 459 for [459]); 0 when it quotes none.  A quotation of the prose commentary (bhāṣya) is no lemma.  When the request lists the verse that follows and the segment quotes a line of that verse, give that line's number — never a line of the verse commented on before; a verse quoted from elsewhere (a sūtra) is no lemma.
 %s
 - In translations, give a quoted verse line in quotation marks — never a verse line's number (that belongs in lemma).
 - sentences: one entry per given sentence; grammar: its syntax in one or two sentences — clauses and their linkage, the quotation markers (zhes bya ba …).
@@ -1018,13 +1091,15 @@ Rules:
             ;; 5.12.: what stands in print
             (bcat-analysis--print-rules) lang)))
 
-(defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit)
+(defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit following)
   "The user prompt of a commentary request: VERSE ((NUM . WYLIE) …) the
 Tibetan verse lines, SENTENCES ((NUM (SEG TIBETAN WYLIE) …) …) the
 commentary, REFS ((NAME . TEXT) …), CONTEXT the source's
 #+TIBETAN_CLAUDE_CONTEXT lines.  SANSKRIT: the lines of the Sanskrit
 the passage translates — for the bhāṣya (22.11.), not for a Tibetan
-commentator."
+commentator.  FOLLOWING (NAME PADAS . SANSKRIT-LINES,
+`bcat-commentary--following'): the verse that follows, on which a
+commentator may go on within the passage (5.12.)."
   (concat
    (if context (concat (mapconcat #'identity context "\n") "\n\n") "")
    "The verse (Tibetan, by line):\n"
@@ -1033,6 +1108,17 @@ commentator."
        (concat "\n\nThe Sanskrit of this passage:\n"
                (mapconcat #'identity sanskrit "\n")
                "\n(The Tibetan below translates it; where the two differ, say so in the note of the segment.)")
+     "")
+   (if (and following (or (cadr following) (cddr following)))
+       (concat (format "\n\nThe verse that follows (%s) — the passage may go on to it and quote it:\n"
+                       (car following))
+               (mapconcat #'identity
+                          (append (mapcar (lambda (l) (format "[%d] %s" (car l) (cdr l)))
+                                          (cadr following))
+                                  (and (cddr following)
+                                       (list (concat "Sanskrit: "
+                                                     (mapconcat #'identity (cddr following) " ")))))
+                          "\n"))
      "")
    "\n\nThe commentary — sentences and segments:\n"
    (mapconcat (lambda (s)
@@ -1170,31 +1256,37 @@ sentences in the order of the parts, their overviews as one
       (sentences . ,(cl-mapcan (lambda (a) (copy-sequence (alist-get 'sentences a))) answers))
       ,@(and overview `((overview . ,overview))))))
 
-(defun bcat-commentary--lemma-pada (value padas)
+(defun bcat-commentary--lemma-pada (value padas &optional following)
   "The pāda of PADAS ((NUM . WYLIE) …) that Claude's `lemma' VALUE names:
 its number (459), its place in the verse (2 → the second pāda) or a
 text naming either („[460]“, „line 2“); nil for 0 or nothing.  30.10.,
 IX.60: Claude named every quotation in the translations („verse line 2
-[460]“), and none of them came through the field."
+[460]“), and none of them came through the field.  FOLLOWING: the pādas
+of the verse that follows (5.12.) — one of them by its number alone."
   (let ((n (cond ((integerp value) value)
                  ((and (stringp value) (string-match "[0-9]+" value))
                   (string-to-number (match-string 0 value))))))
     (cond ((null n) nil)
           ((assq n padas) n)
+          ((assq n following) n)
           ((<= 1 n (length padas)) (car (nth (1- n) padas))))))
 
 (defun bcat-commentary--lemmata (section commentary-source parsed)
   "The lemmata of SECTION: Claude's from PARSED where it names a verse
 line, else the tool's — with the readings where the segment gives the
-line's wording (else `free')."
+line's wording (else `free').  A line of the verse that follows counts
+too (5.12., `bcat-commentary--following-verses'): the request lists it."
   (let* ((own (bcat-commentary-lemmata-for section commentary-source))
          (lead (bcat-commentary-lead commentary-source))
          (padas (bcat-commentary--padas (bcat-commentary--verses section lead commentary-source) lead))
+         (following (bcat-commentary--padas
+                     (bcat-commentary--following-verses section lead commentary-source) lead))
          (wylie (cl-loop for s in (bcat-commentary--sentences section commentary-source)
                          append (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
                                         (plist-get s :segs))))
          (claude (delq nil (mapcar (lambda (c)
-                                     (let ((pada (bcat-commentary--lemma-pada (alist-get 'lemma c) padas)))
+                                     (let ((pada (bcat-commentary--lemma-pada (alist-get 'lemma c) padas
+                                                                              following)))
                                        (and pada (cons (bcat-analysis--num c) pada))))
                                    (alist-get 'segments parsed)))))
     (append
@@ -1203,8 +1295,9 @@ line's wording (else `free')."
                       (mine (cdr (assq seg own))))
                  (cons seg
                        (cond ((eql pada (car mine)) mine)
-                             (t (let ((strict (bcat-commentary-lemma (cdr (assq seg wylie))
-                                                                     (list (assq pada padas)))))
+                             (t (let ((strict (bcat-commentary-lemma
+                                               (cdr (assq seg wylie))
+                                               (list (or (assq pada padas) (assq pada following))))))
                                   (if strict strict (cons pada 'free))))))))
              claude)
      (cl-remove-if (lambda (l) (assq (car l) claude)) own))))
@@ -1344,6 +1437,12 @@ get their links and the document goes to the reMarkable (C-c u H)."
       ;; how far the new analysis departs from a corrected version it
       ;; replaced (C-c u d) — nothing is overwritten in silence
       (bcat-sentence--report-departures (plist-get run :doc))
+      ;; 5.12.: the Section goes on to the next verse — said, not decided
+      (let ((found (bcat-commentary-following-finding (plist-get run :doc))))
+        (when found
+          (message "C-c u G: Kommentar %s %s"
+                   (file-name-nondirectory (plist-get run :doc)) found)
+          (bcat-status-step (plist-get run :doc) :outline found)))
       (let* ((source (plist-get run :source))
              (lead (bcat-commentary-lead source))
              (parallel (bcat-sentence-parallel-source lead)))
@@ -1416,6 +1515,8 @@ the run ends and the next C-c u G asks again."
                         (cl-loop for v in verses
                                  append (mapcar (lambda (g) (string-trim (cdr g)))
                                                 (bcat-sentence--bhasya-segs v lead)))))
+         ;; 5.12.: the verse that follows — a commentator goes on to it
+         (following (bcat-commentary--following (plist-get run :section) lead source))
          (dm (plist-get run :dm))
          (k 0))
     (bcat-commentary--status run (format "angefragt (%d Teil%s)" (length chunks)
@@ -1434,7 +1535,7 @@ the run ends and the next C-c u G asks again."
          (lambda ()
            (cons (bcat-commentary-system-prompt (or (plist-get meta :target-lang) "en"))
                  (bcat-commentary-user-prompt verse sentences refs (plist-get meta :claude-context)
-                                              sanskrit)))
+                                              sanskrit following)))
          (lambda (_f response) (bcat-commentary--land doc k response))
          (lambda (_f reason) (bcat-commentary--fail doc k reason)))))))
 

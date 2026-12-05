@@ -591,6 +591,78 @@ po gnyis pa'i rten“ is left to Claude."
     (should (equal '((1783 460 . free) (1786 460 . free) (1790 461 . free) (1795 459))
                    lemmata))))
 
+;; --- The verse that follows (5.12., review of MSA IX.64/65, cause 6) --------
+
+(ert-deftest bcat-commentary-following-verse ()
+  "5.12., review of MSA IX.64/65: Sthiramati's Section on IX.64–65 goes
+on to IX.66 — „gnas dang bsam pa rnams dang ni / las kyang de dang
+mtshungs par 'dod“ is IX.66ab, and its two lines stood as lemmata of
+IX.65cd.  The verse that follows a commentary Section is the lead's
+verse after the last one the Section covers: Sthiramati's IX.15 ends
+where his IX.16 begins — IX.16 follows; his IX.16 covers IX.17 too, the
+last verse — none follows.  The bhāṣya of a verse is that verse's alone
+and has none."
+  (bcat-commentary-test--with-msa
+    (should (equal '(36) (mapcar (lambda (v) (plist-get v :sent-num))
+                                 (bcat-commentary--following-verses "Section IX.15" src csrc))))
+    (should-not (bcat-commentary--following-verses "Section IX.16" src csrc))
+    (should-not (bcat-commentary--following-verses "Section IX.16" src tsrc))))
+
+(ert-deftest bcat-commentary-lemmata-of-the-following-verse ()
+  "A segment that consists of a line of the verse that follows is that
+line's lemma (a commentator who quotes in the verse's wording) — its
+wording only: a free quotation of the following verse is left to
+Claude, who sees that verse in the request (the syllables of „snod chag
+ces bya bas“ stand in many a sentence)."
+  (should (equal '((600 135) (602 139))
+                 (bcat-commentary-lemmata
+                  '((600 . "phung po lnga/ /")
+                    (601 . "zhes bya ba smos te/")
+                    (602 . "ji ltar chu yi snod chag na/ /")
+                    (603 . "zhes bya ba la/")
+                    (604 . "snod chag ces bya bas ni snod chag pa bstan te/"))
+                  '((135 . "phung po lnga/ /") (136 . "khams bco brgyad/ /"))
+                  nil
+                  '((139 . "ji ltar chu yi snod chag na/ /")
+                    (140 . "zla ba'i gzugs brnyan mi snang ba/ /"))))))
+
+(ert-deftest bcat-commentary-lemma-of-the-following-verse ()
+  "Claude names a line of the verse that follows (the request lists it
+with its numbers): the segment is that line's lemma, and its line in
+the document says of which verse — with the link into that verse's
+Tibetan file once there is one.  Such a line is no lemma of the verses
+the Section covers: the verse files' links do not count it."
+  (bcat-commentary-test--with-msa
+    (let ((l (bcat-commentary--lemmata
+              "Section IX.15" csrc
+              '((segments ((num . 600) (lemma . 135))
+                          ((num . 601) (lemma . 139)))))))
+      (should (equal 135 (cadr (assq 600 l))))
+      (should (equal '(139 . free) (cdr (assq 601 l)))))
+    (let* ((verses (bcat-commentary--verses "Section IX.15" src csrc))
+           (next (bcat-commentary--following-verses "Section IX.15" src csrc))
+           (doc (bcat-commentary-file "Section IX.15" csrc)))
+      (should (equal "following verse (MSA IX.16), Tib. 139 — in his own wording"
+                     (bcat-commentary--lemma-line '(139 . free) verses src doc '("Sthiramati") next)))
+      ;; the verse's own line as before
+      (should (string-match-p "\\`verse, .*Tib\\. 135\\(?:\\]\\]\\)? — verbatim\\'"
+                              (bcat-commentary--lemma-line '(135) verses src doc '("Sthiramati") next)))
+      ;; the following verse analysed: its Tibetan file is linked
+      (let ((tfile (bcat-sentence-partner-file 36 src)))
+        (make-directory (file-name-directory tfile) t)
+        (with-temp-file tfile (insert "#+TITLE: x\n\n* Philology\n** Segment 139 · Skt. 92\n"))
+        (should (equal (concat "following verse (MSA IX.16), "
+                               "[[file:../../Tibetisch/analysis/" (file-name-nondirectory tfile)
+                               "::Segment 139][Tib. 139]] (Skt. [[file:../../Sanskrit/analysis/"
+                               (file-name-nondirectory (tibetan-sentence--filepath 36 folder src))
+                               "::Segment 92][92]]) — not verbatim")
+                       (bcat-commentary--lemma-line '(139 . free) verses src doc '("D4034" . t) next)))))
+    ;; in the document
+    (let* ((ctx (bcat-commentary-rump-context "Section IX.15" csrc nil '((600 135) (601 139 . free))))
+           (segs (alist-get 'segments (car (alist-get 'sentences ctx)))))
+      (should (string-prefix-p "verse, " (alist-get 'lemma (nth 0 segs))))
+      (should (string-prefix-p "following verse (MSA IX.16), " (alist-get 'lemma (nth 1 segs)))))))
+
 (ert-deftest bcat-commentary-reading-text ()
   "A lemma's readings as text for the files: „verbatim“ without any; a
 free quotation „in his own wording“ of a commentator, „not verbatim“ of
@@ -1537,6 +1609,70 @@ reMarkable (the hook runs for the verse file and the commentary)."
         (should (string-match-p "^\\*\\* Commentary\n⟦92⟧ \\*Sthiramati:\\* lemmata in .*\\]\\[258\\]\\], .*\\]\\[259\\]\\], .*\\]\\[260\\]\\]\n\n⟦93⟧"
                                 text))
         (should (= 2 (with-temp-buffer (insert text) (how-many "\\*Sthiramati:\\* lemmata" (point-min) (point-max)))))))))
+
+(defconst bcat-commentary-test--answer-15
+  (concat "{\"segments\": ["
+          (bcat-commentary-test--segment 600 135 "„The five aggregates“ —")
+          ", "
+          (bcat-commentary-test--segment 601 139 "so he says.")
+          "], \"sentences\": [{\"num\": 250, \"grammar\": \"/zhes bya ba smos te/ closes the quotation.\"}]}")
+  "Claude's answer for Sthiramati on IX.15 (segments 600, 601); it takes
+601 — for the test — as a quotation of IX.16a, the verse that follows.")
+
+(ert-deftest bcat-commentary-request-names-the-following-verse ()
+  "The request of a commentary Section lists the verse that follows —
+its Tibetan lines with their numbers, its Sanskrit — before the
+commentary, and the lemma rule says what to do with a line of it; a
+Section no verse follows says nothing of one.  What Claude names of it
+lands as a lemma line of the following verse, and the verse's file
+does not link it as its own."
+  (let ((user (bcat-commentary-user-prompt
+               '((135 . "phung po lnga/ /"))
+               '((250 (600 "ཕུང་པོ་ལྔ། །" "phung po lnga/ /")))
+               nil nil nil
+               '("MSA IX.16" ((139 . "ji ltar chu yi snod chag na/ /"))
+                 "yathodabhājane bhinne candrabimbaṃ na dṛśyate /"))))
+    (should (string-match-p (regexp-quote "The verse that follows (MSA IX.16)") user))
+    (should (string-match-p (regexp-quote "[139] ji ltar chu yi snod chag na/ /") user))
+    (should (string-match-p "yathodabhājane bhinne" user))
+    (should (< (or (string-match "The verse that follows" user) most-positive-fixnum)
+               (string-match "The commentary — sentences" user))))
+  (should-not (string-match-p "verse that follows"
+                              (bcat-commentary-user-prompt '((135 . "phung po lnga/ /"))
+                                                           '((250 (600 "ཕུང་པོ་ལྔ། །" "phung po lnga/ /")))
+                                                           nil)))
+  (should (string-match-p "verse that follows" (bcat-commentary-system-prompt "en")))
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs bcat-commentary-test--answer-15
+      (bcat-status-begin "C-c u G" "IX.15"
+                         (list (cons (expand-file-name "comm-IX.15-savbh.org" cfolder)
+                                     "Sthiramati zu MSA IX.15")))
+      (bcat-commentary-fetch "Section IX.15" csrc)
+      (let ((user (cdr (car prompts))))
+        (should (string-match-p (regexp-quote "The verse that follows (MSA IX.16)") user))
+        (should (string-match-p (regexp-quote "[139] ji ltar chu yi snod chag na/ /") user))
+        (should (string-match-p "yathodabhājane bhinne candrabimbaṃ na dṛśyate" user))
+        ;; its bhāṣya is no part of it
+        (should-not (string-match-p "anena pañcamena" user)))
+      (let ((text (bcat-sentence-test--text-of (expand-file-name "comm-IX.15-savbh.org" cfolder))))
+        (should (string-match-p "^\\*Lemma:\\* following verse (MSA IX\\.16), Tib\\. 139 — in his own wording$" text))
+        (should (string-match-p "^\\*Lemma:\\* verse, .*Tib\\. 135" text)))
+      ;; the verse's own lemmata are the verse's alone; the run says that
+      ;; the Section goes on to the next verse — the Section's boundary
+      ;; in the source is his to look at
+      (let ((doc (expand-file-name "comm-IX.15-savbh.org" cfolder)))
+        (should (equal '((600 135)) (bcat-commentary--doc-lemmata doc csrc)))
+        (should (equal "geht zum Folgevers MSA IX.16 über (⟦601⟧) — Abschnittsgrenze in savbh-cat.org prüfen"
+                       (bcat-commentary-following-finding doc)))
+        (should (string-match-p
+                 "Sthiramati zu MSA IX\\.15 .*geht zum Folgevers MSA IX\\.16 über (⟦601⟧)"
+                 (with-current-buffer bcat-status-buffer-name (buffer-string))))))
+    ;; a Section no verse follows
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-commentary-fetch "Section IX.16" csrc)
+      (should-not (string-match-p "verse that follows" (cdr (car prompts))))
+      (should-not (bcat-commentary-following-finding
+                   (expand-file-name "comm-IX.16-savbh.org" cfolder))))))
 
 (ert-deftest bcat-commentary-fetch-keeps-overview ()
   "16.11.: a commentary document's „Worum es geht“, written by hand,
