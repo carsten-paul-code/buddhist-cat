@@ -771,8 +771,10 @@ nachmittags: with the glossed lines and tables its segments' words give
 \(`bcat-commentary-reglossed' — the shad off the words, no line of the
 dictionaries over a table of the answer's) and its lemma lines in the
 wording of today (`bcat-commentary-relabelled': the witness its source
-names reads, not the commentator).  A document that has the parts, its
-links and such lines is not written.  Returns DOC."
+names reads, not the commentator).  5.12. abends: no field of the JSON
+named in the tool's part (`bcat-analysis-without-field-names').  A
+document that has the parts, its links and such lines is not written.
+Returns DOC."
   (bcat-sentence--save-visit doc)
   (let* ((text (bcat-sentence--text doc))
          (source (tibetan-sentence--source-file-from-analysis doc))
@@ -780,6 +782,8 @@ links and such lines is not written.  Returns DOC."
          (new (if (and source (file-readable-p source))
                   (bcat-commentary-relabelled new (bcat-commentary--reader source))
                 new))
+         ;; 5.12. abends: no field of the JSON named in the tool's part
+         (new (bcat-sentence--in-tool-sections new #'bcat-analysis-without-field-names))
          (new (if (fboundp 'bcat-zettel-link-document)
                   (bcat-zettel-link-document new source)
                 new)))
@@ -1002,11 +1006,13 @@ Rules:
 - sentences: one entry per given sentence; grammar: its syntax in one or two sentences — clauses and their linkage, the quotation markers (zhes bya ba …).
 %s
 - JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
-- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
+%s- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
             bcat-analysis--overview-schema
             (bcat-analysis--tibetan-segment-rules lang)
             ;; 16.11.: „Worum es geht“ — what the commentator does
-            (bcat-analysis--overview-rule) lang)))
+            (bcat-analysis--overview-rule)
+            ;; 5.12.: what stands in print
+            (bcat-analysis--print-rules) lang)))
 
 (defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit)
   "The user prompt of a commentary request: VERSE ((NUM . WYLIE) …) the

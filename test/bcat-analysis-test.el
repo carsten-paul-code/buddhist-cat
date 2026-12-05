@@ -887,6 +887,43 @@ own stay (an English \"…\"); a „ nothing closes in its line stays."
     (should (equal '("„eins“ und „zwei“" "offen „ohne Ende\nneue Zeile \"x\"") (alist-get 'steps overview)))
     (should (eql 1 (alist-get 'num (car (alist-get 'segments parsed)))))))
 
+(ert-deftest bcat-analysis-read-names-no-field ()
+  "5.12. (Prüfung der Handouts MSA IX.64/65, Ursache 5): a note of the
+Tibetan analysis of IX.64 ended „This is significant: see
+substantive_difference.“ — the name of a field of the JSON contract in
+print.  Read, an answer names the heading the reader sees instead: in
+every text of the answer, whatever wraps the name (a code mark, quotation
+marks, „the field“); a word that merely contains an underscore stays, and
+so does the answer's structure."
+  (let* ((parsed (bcat-analysis-parse
+                  (concat "{\"segments\": [{\"num\": 1, \"note\": \"This is significant: see substantive_difference.\","
+                          " \"structure\": \"as in the field `bhasya_difference` and in \\\"bhasya_hint\\\"\"}],"
+                          " \"grammar\": \"snake_case stays; so does a_b\","
+                          " \"substantive_difference\": \"/mahāmāya/ against /thabs chen/\","
+                          " \"overview\": {\"steps\": [\"siehe =impact_note= und outline_note\"]}}")))
+         (seg (car (alist-get 'segments parsed))))
+    (should (equal "This is significant: see „Sanskrit and Tibetan differ“." (alist-get 'note seg)))
+    (should (equal "as in the bhāṣya's „Difference“ and in the bhāṣya's „Hint“" (alist-get 'structure seg)))
+    (should (equal "snake_case stays; so does a_b" (alist-get 'grammar parsed)))
+    ;; the field itself is read as before
+    (should (equal "/mahāmāya/ against /thabs chen/" (alist-get 'substantive_difference parsed)))
+    (should (equal '("siehe impact note und outline note")
+                   (alist-get 'steps (alist-get 'overview parsed))))
+    (should (eql 1 (alist-get 'num seg)))))
+
+(ert-deftest bcat-analysis-prompts-ask-for-no-field-names ()
+  "5.12.: every analysis is told that its fields are printed under
+headings of their own and that none of them may be named — the Tibetan,
+the Sanskrit and the bilingual Tibetan request alike, in one wording."
+  (let ((rule "Never name a field of this JSON"))
+    (should (string-match-p rule (bcat-analysis--print-rules)))
+    (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                          (bcat-analysis-sanskrit-system-prompt "en")
+                          (bcat-analysis-tibetan-system-prompt "en" t)))
+      (should (string-match-p rule prompt))
+      ;; the closing line stays the last
+      (should (string-match-p "Never mention yourself\\.\\'" prompt)))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G

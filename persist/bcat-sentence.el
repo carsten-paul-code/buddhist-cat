@@ -842,6 +842,8 @@ followed by the file's own sections (`own-sections' in CONTEXT, from
 section the template writes itself (* Bhāṣya, a commentary's * Sentence
 258) is no own section."
   (let* ((context (bcat-analysis-with-padapatha-checks context))
+         ;; 5.12.: no field of the JSON named in what the analysis wrote
+         (context (bcat-analysis-context-for-print context))
          ;; 18.11.: Word Formation open unless the option says folded
          (context (if bcat-sentence-word-formation-folded
                       (cons '(formation-folded . "t") context)
@@ -921,6 +923,27 @@ verbatim, in order, as ((TITLE . TEXT) …); nil when there are none.
                                       (string-trim-right
                                        (substring text beg (if (cdr rest) (car (cadr rest)) (length text))))))))
       own)))
+
+(defun bcat-sentence--in-tool-sections (text fn)
+  "TEXT with FN applied to each L1 section the tool writes
+\(`bcat-sentence--tool-sections': * Text, * Philology …) — the header,
+the user's sections, a section of someone's own and „Worum es geht“ (it
+may be a hand's) word for word.  For what a document set anew in place
+changes in the analysis's wording (`bcat-commentary-relayout-file')."
+  (let ((starts '()) (pos 0))
+    (while (string-match "^\\* \\(.*\\)$" text pos)
+      (push (cons (match-beginning 0) (string-trim (match-string 1 text))) starts)
+      (setq pos (match-end 0)))
+    (setq starts (nreverse starts))
+    (if (null starts)
+        text
+      (concat (substring text 0 (car (car starts)))
+              (cl-loop for rest on starts
+                       for (beg . title) = (car rest)
+                       for part = (substring text beg (if (cdr rest) (car (cadr rest)) (length text)))
+                       concat (if (member title bcat-sentence--tool-sections)
+                                  (funcall fn part)
+                                part))))))
 
 (defconst bcat-sentence--overview-heading "Worum es geht"
   "The L1 section in front of a sentence file and a commentary document

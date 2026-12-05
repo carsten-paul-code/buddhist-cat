@@ -335,9 +335,10 @@ Rules:
 - segments: one entry per given segment, same numbers, same order.
 %s
 %s
-- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
+%s- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
             bcat-analysis--comparison-schema bcat-analysis--overview-schema
-            (bcat-analysis--tibetan-rules lang) (bcat-analysis--overview-rule) lang)))
+            (bcat-analysis--tibetan-rules lang) (bcat-analysis--overview-rule)
+            (bcat-analysis--print-rules) lang)))
 
 (defun bcat-analysis-user-prompt (sent-num verse segs refs &optional context second lectures)
   "The user prompt for sentence SENT-NUM (VERSE its :VERSE: or nil):
@@ -452,7 +453,7 @@ Rules:
 - grammar: an overview of the whole sentence — the clauses and how they are linked, the verbs, subjects, elisions (an understood copula). Name a metre only as given under Metre in the request; none when none is given.
 %s
 %s- JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
-- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
+%s- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
             bcat-analysis--comparison-schema
             (concat (if bhasya ", \"bhasya_translation\": \"…\", \"bhasya_hint\": \"…\"" "")
                     (if recitation ", \"recitation\": [\"…\"]" ""))
@@ -471,6 +472,7 @@ Rules:
              (bcat-analysis--overview-rule) "\n"
              ;; 20.11.: the checklist of mistakes made before
              (bcat-analysis--checklist-block checklist))
+            (bcat-analysis--print-rules)
             lang)))
 
 (defun bcat-analysis-sanskrit-user-prompt (sent-num verse segs refs &optional context bhasya second lectures metre)
@@ -541,7 +543,7 @@ Rules:
 - rendering: the Tibetan translation of the whole sentence in two to five sentences — how it reproduces the structure, how it renders the key terms, where it shifts the sense; Sanskrit and Tibetan words in /italic/.
 - substantive_difference: for the reader, before any analysis — does the Tibetan differ from the Sanskrit in content, or could it be read so? \"\" when it does not — empty, never a sentence saying that the two agree. Otherwise one or two sentences: what the Sanskrit says and what the Tibetan says instead, the Sanskrit and Tibetan words in /italic/ — another concept or term than the standard equivalent, something added or left out that changes what is said, a Tibetan that presupposes another reading of the Sanskrit. Where the Sanskrit as given has two readings — a variant, or the editor's emendation in brackets beside the transmitted reading (printed transmitted[emended]) — and the Tibetan goes with one of them, that is such a difference too: say which reading the Tibetan renders and what the other one says. What is merely formal — word order, a compound resolved, particles, a term in its standard equivalent — is no such difference; it stays in differences.
 %s- JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
-- Write glosses, notes and explanations in %s. Never mention yourself."
+%s- Write glosses, notes and explanations in %s. Never mention yourself."
             bcat-analysis--comparison-schema
             (if bhasya ", \"bhasya_translation\": \"…\", \"bhasya_difference\": \"…\"" "")
             (bcat-analysis--tibetan-rules lang)
@@ -550,6 +552,7 @@ Rules:
                  "- bhasya_translation: the Tibetan bhāṣya on this verse, given below the segments, translated whole from the Tibetan as it stands — not from the Sanskrit, and no copy of a translation of the Sanskrit bhāṣya: where the Tibetan words or construes it differently, the translation shows it; the key terms with the Tibetan (Wylie) in parentheses; \"\" when no bhāṣya is given.\n"
                  "- bhasya_difference: the same as substantive_difference, for the bhāṣya — the Sanskrit bhāṣya against the Tibetan one, both given below the segments, not the readings of the verse (that is substantive_difference); \"\" when the two bhāṣyas do not differ in content or one of them is not given — empty, never a sentence saying that they agree.\n")
               "")
+            (bcat-analysis--print-rules)
             lang)))
 
 (defun bcat-analysis-tibetan-user-prompt (sent-num verse sanskrit tibetan refs &optional context second lectures bhasya bhasya-sanskrit)
@@ -820,6 +823,119 @@ straight quotes of their own and a „ nothing closes stay."
     value)
    (t value)))
 
+;; --- the fields in print (5.12.) ---
+
+(defun bcat-analysis--map-strings (fn value &optional skip)
+  "VALUE with FN applied to each of its strings, down its lists and
+alists — the entry of an alist whose key is in SKIP as it is.  A copy
+where something changed (FN returns its argument for a string it leaves
+alone); VALUE itself is not touched."
+  (cond
+   ((stringp value) (funcall fn value))
+   ((not (consp value)) value)
+   ((and (symbolp (car value)) (car value) (memq (car value) skip)) value)
+   (t
+    (let ((tail value) (out '()) (changed nil))
+      (while (consp tail)
+        (let ((x (bcat-analysis--map-strings fn (car tail) skip)))
+          (unless (eq x (car tail)) (setq changed t))
+          (push x out))
+        (setq tail (cdr tail)))
+      (let ((end (and tail (bcat-analysis--map-strings fn tail skip))))
+        (unless (eq end tail) (setq changed t))
+        (if changed (nconc (nreverse out) end) value))))))
+
+(defconst bcat-analysis--field-labels
+  '(("substantive_difference" . "„Sanskrit and Tibetan differ“")
+    ("bhasya_difference" . "the bhāṣya's „Difference“")
+    ("bhasya_hint" . "the bhāṣya's „Hint“")
+    ("bhasya_translation" . "the bhāṣya's „Translation“")
+    ("translation_de" . "the German translation")
+    ("translation_en" . "the English translation")
+    ("grammar_note") ("impact_note") ("outline_note")
+    ("layers_point") ("voices_line") ("shift_key"))
+  "The fields of the JSON contracts whose names no reader knows — those
+with an underscore —, each with what stands for it in print: the heading
+or label the files show (as the templates write them), nil for the name
+in plain words („impact note“).  5.12., MSA IX.64: „see
+substantive_difference.“ in a note of the handout.")
+
+(defconst bcat-analysis--field-name-regexp
+  (regexp-opt (mapcar #'car bcat-analysis--field-labels))
+  "Matches the name of a field of `bcat-analysis--field-labels'.")
+
+(defun bcat-analysis--name-char-p (char)
+  "Non-nil when CHAR can be part of an identifier (ASCII letter, digit, _)."
+  (or (eq char ?_) (<= ?0 char ?9) (<= ?a char ?z) (<= ?A char ?Z)))
+
+(defun bcat-analysis-without-field-names (text)
+  "TEXT with the names of the JSON's fields (`bcat-analysis--field-labels')
+replaced by what the reader sees — the heading of the field in the
+files, or the name in plain words: „see substantive_difference“ → „see
+„Sanskrit and Tibetan differ““.  What wraps a name goes with it (a code
+mark, quotation marks, „the field“); a name inside a longer identifier
+stays.  TEXT itself when it names none."
+  (if (not (and (stringp text) (string-search "_" text)
+                (let ((case-fold-search nil))
+                  (string-match-p bcat-analysis--field-name-regexp text))))
+      text
+    (let ((case-fold-search nil) (pos 0) (out '()) (changed nil) (len (length text)))
+      (while (string-match bcat-analysis--field-name-regexp text pos)
+        (let* ((b (match-beginning 0)) (e (match-end 0))
+               (name (match-string 0 text)))
+          (if (or (and (> b 0) (bcat-analysis--name-char-p (aref text (1- b))))
+                  (and (< e len) (bcat-analysis--name-char-p (aref text e))))
+              (progn (push (substring text pos e) out) (setq pos e))
+            (let* ((wrapped (and (> b pos) (< e len)
+                                 (memq (aref text (1- b)) '(?` ?' ?\" ?= ?~ ?„ ?“ ?‘))
+                                 (memq (aref text e) '(?` ?' ?\" ?= ?~ ?“ ?” ?’))))
+                   (b (if wrapped (1- b) b))
+                   (e (if wrapped (1+ e) e))
+                   (before (substring text pos b))
+                   (before (if (string-match "\\(?:\\`\\|[^[:alpha:]]\\)\\(\\(?:the \\)?field \\)\\'" before)
+                               (substring before 0 (match-beginning 1))
+                             before)))
+              (push before out)
+              (push (or (cdr (assoc name bcat-analysis--field-labels))
+                        (string-replace "_" " " name))
+                    out)
+              (setq pos e changed t)))))
+      (if (not changed)
+          text
+        (push (substring text pos) out)
+        (apply #'concat (nreverse out))))))
+
+(defconst bcat-analysis--own-keys '(own-sections working-translation my-notes footnotes overview)
+  "The keys of a sentence file's context whose text is not the analysis's
+to change: the user's sections, sections of someone's own, and „Worum es
+geht“ (it may be a hand's, and its stamp is that of its wording).")
+
+(defun bcat-analysis-context-for-print (context)
+  "CONTEXT, the fields of a sentence file, as they go to print: no field
+of the JSON named in what the analysis wrote
+\(`bcat-analysis-without-field-names') — on the way to every file, a
+fetch and C-c u L alike; the user's own text as it is
+\(`bcat-analysis--own-keys')."
+  (bcat-analysis--map-strings #'bcat-analysis-without-field-names context bcat-analysis--own-keys))
+
+(defun bcat-analysis--tidy (object)
+  "OBJECT, a decoded answer, as its texts go to print: the quotations
+closed as they were opened (`bcat-analysis--close-quotes'), no field of
+the JSON named (`bcat-analysis-without-field-names')."
+  (bcat-analysis--map-strings #'bcat-analysis-without-field-names
+                              (bcat-analysis--close-quotes object)))
+
+(defconst bcat-analysis--print-rule-list
+  '("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“).")
+  "The rules for what stands in print — one wording for every analysis
+\(Tibetan, Sanskrit, the Tibetan of a pair, the commentary), each a line
+of the prompts' rules.  5.12. (Prüfung der Handouts MSA IX.64/65).")
+
+(defun bcat-analysis--print-rules ()
+  "The lines of `bcat-analysis--print-rule-list' for a system prompt,
+each ending its line."
+  (concat (string-join bcat-analysis--print-rule-list "\n") "\n"))
+
 (defun bcat-analysis-mixed-script-words (parsed)
   "The words in the texts of the answer PARSED that mix Latin letters
 with letters of a look-alike script, Cyrillic or Greek — each once, in
@@ -878,7 +994,8 @@ they were opened (`bcat-analysis--close-quotes')."
             (setf (alist-get 'segments obj)
                   (bcat-analysis--join-split-segments (alist-get 'segments obj)))
             ;; 19.11.: „…\" → „…“
-            (cons (bcat-analysis--close-quotes obj) nil))
+            ;; 5.12.: no field of the JSON named
+            (cons (bcat-analysis--tidy obj) nil))
            ((or obj (null (cdr strict))) (cons nil "JSON ohne segments"))
            ;; cut off: its brackets stay open AND it does not end with
            ;; the brace of its object (22.11.: a complete answer with
@@ -3819,7 +3936,7 @@ first „{“ to its last „}“, a damaged one repaired where that is safe
         (let* ((json (substring response start (1+ end)))
                (obj (or (ignore-errors (bcat-analysis--decode json))
                         (ignore-errors (bcat-analysis--decode (bcat-analysis--repair-json json))))))
-          (and (consp obj) (bcat-analysis--close-quotes obj)))))))
+          (and (consp obj) (bcat-analysis--tidy obj)))))))
 
 (defun bcat-analysis-draft-stamped (text keyword)
   "TEXT of a drafted document with its stamp — „#+KEYWORD: <md5 of

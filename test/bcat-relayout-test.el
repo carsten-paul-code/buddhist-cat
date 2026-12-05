@@ -521,6 +521,34 @@ order — My Notes, a section of its own (* Handout), #+CREATED and
         ;; Still analysed: the ⟦N⟧ translations under ** Segment N.
         (should-not (eq 'full (bcat-sentence-fetch-state file '(38 39))))))))
 
+(ert-deftest bcat-relayout-file-names-no-field ()
+  "5.12. (MSA IX.64, sent-196-mdo.org: „see substantive_difference.“ in a
+note): C-c u L sets a sentence file anew without the names of the JSON's
+fields in what the analysis wrote — the heading the reader sees stands
+there; My Notes keep such a word, and there is no request."
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--create src)
+    (bcat-sentence-test--with-stubs bcat-sentence-test--answer
+      (bcat-sentence-test--fetch src))
+    (let* ((file (tibetan-sentence--filepath 9 folder src))
+           (fired nil))
+      (with-temp-file file
+        (insert (replace-regexp-in-string
+                 "^\\* My Notes\n" "* My Notes\nMein Wort: substantive_difference.\n"
+                 (replace-regexp-in-string
+                  "^\\*Structure:\\* " "*Structure:* see substantive_difference; "
+                  (bcat-sentence-test--text-of file) t t)
+                 t t)))
+      (should (string-match-p "^\\*Structure:\\* see substantive_difference; " (bcat-sentence-test--text-of file)))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit)
+                 (lambda (&rest _) (setq fired t))))
+        (should (equal file (bcat-relayout-file file))))
+      (let ((text (bcat-sentence-test--text-of file)))
+        (should-not fired)
+        (should (string-match-p "^\\*Structure:\\* see „Sanskrit and Tibetan differ“; " text))
+        (should-not (string-match-p "^\\*Structure:\\* [^\n]*substantive_difference" text))
+        (should (string-match-p "^\\* My Notes\nMein Wort: substantive_difference\\.$" text))))))
+
 (ert-deftest bcat-relayout-file-keeps-overview ()
   "C-c u L (16.11.): „Worum es geht“ stays word for word and once —
 setting anew is no analysis.  18.11.: standing at the head of the file

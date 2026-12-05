@@ -690,6 +690,33 @@ request; a second run changes nothing."
           (should (equal doc (bcat-relayout-file doc)))
           (should (equal text (bcat-sentence-test--text-of doc))))))))
 
+(ert-deftest bcat-commentary-names-no-field ()
+  "5.12.: the commentary's request has the rule against naming a field
+of the JSON, and C-c u L on a document written before takes such a name
+out of the tool's part — in place, no request; the user's own sections
+keep every letter."
+  (should (string-match-p "Never name a field of this JSON" (bcat-commentary-system-prompt "en")))
+  (bcat-commentary-test--with-msa
+    (make-directory cfolder t)
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+          (fired nil))
+      (with-temp-file doc
+        (insert (replace-regexp-in-string
+                 (regexp-quote "* My Notes\nNotiz.") "* My Notes\nNotiz: bhasya_hint."
+                 (replace-regexp-in-string
+                  (regexp-quote "*Structure:* /skye ba ston pa/ COM")
+                  "*Structure:* /skye ba ston pa/ COM; see substantive_difference"
+                  bcat-commentary-test--shad-document t t)
+                 t t)))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (setq fired t))))
+        (should (equal doc (bcat-relayout-file doc)))
+        (let ((text (bcat-sentence-test--text-of doc)))
+          (should-not fired)
+          (should (string-match-p (regexp-quote "COM; see „Sanskrit and Tibetan differ“\n") text))
+          (should (string-match-p (regexp-quote "* My Notes\nNotiz: bhasya_hint.") text))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc))))))))
+
 (ert-deftest bcat-verse-partner-file-numbers ()
   "30.10.: the Tibetan file of a verse pair was handled under the
 SANSKRIT sentence number — prepared as sentence 36 of the Tibetan source
