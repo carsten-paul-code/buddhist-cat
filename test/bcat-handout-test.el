@@ -543,24 +543,33 @@ and the running head from the German words."
 ;; The pages (3.12.)
 ;; ----------------------------------------------------------------------------
 
-(ert-deftest bcat-handout-continuous-pages ()
-  "3.12. (Probe-PDF IX.64: a new page after every block, 52 pages with
-much white): the handout runs on.  A new page only before Part 2 (and
-the parts after it) — not before the second language of a unit, its
-translations, the Tibetan segments of Part 2.  A unit after the first
-of its part starts a page only when little of the page is left
-\(\\bcatunit, defined in the head)."
+(defun bcat-handout-test--count (regexp text)
+  "How often REGEXP matches in TEXT."
+  (let ((n 0) (start 0))
+    (while (string-match regexp text start)
+      (setq n (1+ n) start (match-end 0)))
+    n))
+
+(ert-deftest bcat-handout-unit-starts-a-page ()
+  "Carsten 4.12. (after reading msa-IX.64.pdf on the reMarkable): verse,
+bhāṣya and commentary each begin on a new page, in Part 1 and in Part 2,
+always — in place of the rule of 3.12. (a unit started a page only when
+less than a third of the page was left, \\bcatunit).  Within a unit the
+text runs on as before (3.12., Probe-PDF IX.64: a new page after every
+block made 52 pages with much white): none before its second language,
+its translations, the Tibetan segments of Part 2."
   (bcat-handout-test--with-msa-handout
     ;; the one before Part 2 closes Part 1
     (should (string-match-p (regexp-quote "#+LATEX: \\clearpage\n* Philological analysis\n") text))
-    (should-not (string-match-p "clearpage"
-                                (replace-regexp-in-string "#\\+LATEX: \\\\clearpage\n\\'" "" part1)))
-    (should-not (string-match-p "clearpage" part2))
-    (should (string-match-p "^#\\+LATEX_HEADER: \\\\newcommand{\\\\bcatunit}" text))
-    (dolist (part (list part1 part2))
-      (should-not (string-match-p (regexp-quote "#+LATEX: \\bcatunit\n** 1 Verse") part))
-      (should (string-match-p (regexp-quote "#+LATEX: \\bcatunit\n** 2 Bhāṣya") part))
-      (should (string-match-p (regexp-quote "#+LATEX: \\bcatunit\n** 3 Sthiramati") part)))))
+    (should-not (string-match-p "bcatunit" text))
+    (let ((part1 (replace-regexp-in-string "#\\+LATEX: \\\\clearpage\n\\'" "" part1)))
+      (dolist (part (list part1 part2))
+        ;; the first unit follows the heading of its part
+        (should-not (string-match-p (regexp-quote "#+LATEX: \\clearpage\n** 1 Verse") part))
+        (should (string-match-p (regexp-quote "#+LATEX: \\clearpage\n** 2 Bhāṣya") part))
+        (should (string-match-p (regexp-quote "#+LATEX: \\clearpage\n** 3 Sthiramati") part))
+        ;; and nowhere within a unit
+        (should (= 2 (bcat-handout-test--count "clearpage" part)))))))
 
 ;; ----------------------------------------------------------------------------
 ;; A commentary as a whole, its folios in the line; the bar with names

@@ -53,12 +53,14 @@ Keine eigene Seite; die Fußleiste endet dann mit dem Sprung „| Sigla“.
 Ein Dokument ohne Siglendatei: kein Teil, kein Sprung.
 
 Seiten (3.12., Probe-PDF IX.64: nach jedem Block eine neue Seite, 52
-Seiten mit viel Leerraum): der Text läuft fort.  Eine neue Seite nur
-vor Teil 2 und den Teilen danach (Further reading, Notes; nicht vor der
-Siglenliste).  Vor jeder weiteren Einheit eines
-Teils steht \bcatunit (unit-break, analysis-break; das Modul setzt die
-Zeile): Abstand — oder eine neue Seite, wenn von der Seite weniger als
-ein Drittel übrig ist, damit eine Einheit nicht am Seitenfuß beginnt.
+Seiten mit viel Leerraum): innerhalb einer Einheit läuft der Text fort.
+Eine neue Seite vor Teil 2 und den Teilen danach (Further reading,
+Notes; nicht vor der Siglenliste) — und vor jeder weiteren Einheit
+eines Teils (unit-break, analysis-break; das Modul setzt die Zeile
+„#+LATEX: \clearpage“): Vers, Bhāṣya und Kommentar beginnen in Teil 1
+und in Teil 2 immer auf einer neuen Seite (Carsten 4.12., nach der
+Lektüre von msa-IX.64.pdf; am 3.12. nur, wenn von der Seite weniger als
+ein Drittel übrig war).
 
 Eine Unterüberschrift der Einheit (Sanskrit, Tibetan, Translations; in
 Teil 2 die Sprache und „The sentence as a whole“, Vorlage
@@ -86,7 +88,6 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 #+LATEX_HEADER: \renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{2.2ex \@plus .6ex \@minus .2ex}{0.4ex}{\normalfont\normalsize\bfseries\itshape}}
 #+LATEX_HEADER: \renewcommand\subparagraph{\@startsection{subparagraph}{5}{\z@}{1.6ex \@plus .5ex \@minus .2ex}{0.2ex}{\normalfont\normalsize\itshape}}
 #+LATEX_HEADER: \makeatother
-#+LATEX_HEADER: \newcommand{\bcatunit}{\par\ifdim\dimexpr\pagegoal-\pagetotal\relax<0.33\textheight\clearpage\else\bigskip\fi}
 #+LATEX_HEADER: \newcommand{\bcatfolio}[1]{{\normalfont\scriptsize[#1]}\nobreak}
 {{bar}}
 

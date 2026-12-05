@@ -56,10 +56,11 @@
 ;; file), cascade like any other.  C-c u H sets it when
 ;; `bcat-handout-layout' says so (default: the PDFs as before); a
 ;; commentary document then has no PDF of its own — its analysis is in
-;; the handout of its verse.  The pages run on (3.12.: a new page after
-;; every block made 52 pages with much white) — a new page only before
-;; Part 2 and the parts after it; a unit starts one only when little of
-;; the page is left (\bcatunit, template handout).
+;; the handout of its verse.  Within a unit the pages run on (3.12.: a
+;; new page after every block made 52 pages with much white); a new page
+;; before Part 2 and the parts after it, and before every unit — verse,
+;; bhāṣya, commentary — after the first of its part (Carsten 4.12.; on
+;; 3.12. a unit started one only when little of the page was left).
 
 ;;; Code:
 
@@ -1203,18 +1204,20 @@ nil when LEAD is no sentence file of a template."
                             units)))
         (nreverse units)))))
 
-(defconst bcat-handout--unit-break "#+LATEX: \\bcatunit"
+(defconst bcat-handout--unit-break "#+LATEX: \\clearpage"
   "Before a unit after the first of its part — as a line of a template:
-room, or a new page when little of the page is left (\\bcatunit, defined
-in the head of the template handout).")
+a new page, always (Carsten 4.12., after reading msa-IX.64.pdf: verse,
+bhāṣya and commentary each begin on a page of their own, in Part 1 and
+in Part 2; on 3.12. only when less than a third of the page was left).")
 
 (defun bcat-handout--finish-units (units)
   "UNITS with the fields the frame asks for: `analysis-p', `sanskrit-p',
-`tibetan-p', `translations-p', the breaks — the pages run on (3.12.: a new page
-before the second language of a unit and its translations made 52
-pages with much white); a unit after the first of its part starts with
-`bcat-handout--unit-break' —, and their texts with the links into the
-files of the handout as jumps (`bcat-handout--relink')."
+`tibetan-p', `translations-p', the breaks — within a unit the pages run
+on (3.12.: a new page before the second language of a unit and its
+translations made 52 pages with much white); a unit after the first of
+its part starts a page (`bcat-handout--unit-break') —, and their texts
+with the links into the files of the handout as jumps
+\(`bcat-handout--relink')."
   (let ((files (cl-loop for u in units append (alist-get 'files u)))
         (docs (cl-loop for u in units append (alist-get 'docs u)))
         (first t) (first-analysis t))
