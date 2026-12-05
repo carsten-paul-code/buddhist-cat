@@ -146,16 +146,71 @@ resolved relative to it: the Tibetan translation of a Sanskrit source
 :section-label …) — read again only when FILE changed: the MSA
 commentary has 1009 sentences, asked for again and again per verse."
   (let* ((key (file-truename file))
-         (mtime (file-attribute-modification-time (file-attributes key)))
+         ;; … or when the switch of its pair changed (#+CAT_BHASYA: pair
+         ;; may stand in the other source)
+         (state (cons (file-attribute-modification-time (file-attributes key))
+                      (bcat-sentence-bhasya-pair-p file)))
          (hit (gethash key bcat-sentence--sentence-cache)))
-    (if (and hit (equal (car hit) mtime))
+    (if (and hit (equal (car hit) state))
         (cdr hit)
-      (let ((sentences (with-temp-buffer
-                         (insert-file-contents key)
-                         (org-mode)
-                         (tibetan-cascade--collect-sentences))))
-        (puthash key (cons mtime sentences) bcat-sentence--sentence-cache)
+      (let* ((read (with-temp-buffer
+                     (insert-file-contents key)
+                     (org-mode)
+                     (tibetan-cascade--collect-sentences)))
+             (sentences (if (cdr state) (bcat-sentence--fold-bhasya read) read)))
+        (puthash key (cons state sentences) bcat-sentence--sentence-cache)
         sentences))))
+
+(defun bcat-sentence-bhasya-pair-p (source-file)
+  "Non-nil when the bhāṣya of a verse of SOURCE-FILE is a sentence pair
+of its own (Carsten 4.12., on MSA IX.64 — „warum hat … das Bhasya keinen
+Sanskrit/Tibetisch Vergleich?“, his choice: „Eigenes Satzpaar“):
+#+CAT_BHASYA: pair in its head, or in the head of its #+CAT_PARALLEL
+source — one switch for the two sources of a pair.  Without it the
+bhāṣya stands below the verse, in the verse's file
+\(`bcat-sentence--verse-mode-p')."
+  (and source-file
+       (or (equal "pair" (bcat-sentence--header-value source-file "CAT_BHASYA"))
+           (equal "pair" (bcat-sentence--header-value
+                          (bcat-sentence-parallel-source source-file) "CAT_BHASYA")))))
+
+(defun bcat-sentence--fold-bhasya (sentences)
+  "SENTENCES with the bhāṣya of each verse as ONE sentence
+\(`bcat-sentence-bhasya-pair-p'): the sentences of a Section with a
+verse that are not the verse — an introduction before it, the commentary
+after it — become one, at the place and under the number of the first,
+their segments and folios in their order; :members their numbers,
+:bhasya t.  The sources of a pair share Sections and verses, not the
+sentences of the bhāṣya (MSA IX.64: one Sanskrit sentence, two Tibetan
+ones) — what has a counterpart in the other language is the bhāṣya of
+the verse as a whole.  A Section without a verse stays as it is."
+  (let ((verse-sections (delete-dups
+                         (delq nil (mapcar (lambda (s) (and (plist-get s :verse)
+                                                            (plist-get s :section-label)))
+                                           sentences))))
+        (members (make-hash-table :test #'equal))
+        (out '()))
+    (dolist (s sentences)
+      (let ((label (plist-get s :section-label)))
+        (when (and (not (plist-get s :verse)) (member label verse-sections))
+          (puthash label (append (gethash label members) (list s)) members))))
+    (dolist (s sentences)
+      (let ((own (and (not (plist-get s :verse))
+                      (gethash (plist-get s :section-label) members))))
+        (cond ((null own) (push s out))
+              ((eq s (car own))
+               (push (append
+                      (list :sent-num (plist-get s :sent-num)
+                            :segs (apply #'append (mapcar (lambda (m) (plist-get m :segs)) own))
+                            :folios (apply #'append (mapcar (lambda (m) (plist-get m :folios)) own))
+                            :members (mapcar (lambda (m) (plist-get m :sent-num)) own)
+                            :bhasya t)
+                      ;; the rest as its first sentence has it
+                      (cl-loop for (k v) on s by #'cddr
+                               unless (memq k '(:sent-num :segs :folios))
+                               append (list k v)))
+                     out)))))
+    (nreverse out)))
 
 (defun bcat-sentence--sentence (sent-num file)
   "Sentence SENT-NUM of the source FILE as a plist, or nil."
@@ -180,14 +235,23 @@ other (Carsten 30.10.: one C-c u G builds the files of both)."
   "The sentence of the other language that goes with SENT-NUM of
 SOURCE-FILE (a plist), or nil: the one with the same :VERSE: when
 SENT-NUM is a verse (MSA: the sources share Sections and verses, not
-sentence numbers), else the one with the same number (AS)."
+sentence numbers), the bhāṣya of the same Section when it is the bhāṣya
+of a verse as a whole (`bcat-sentence--fold-bhasya'), else the one with
+the same number (AS)."
   (let ((parallel (bcat-sentence-parallel-source source-file)))
     (when parallel
-      (let ((verse (plist-get (bcat-sentence--sentence sent-num source-file) :verse)))
-        (if verse
-            (cl-find verse (bcat-sentence--sentences parallel)
-                     :key (lambda (s) (plist-get s :verse)) :test #'equal)
-          (bcat-sentence--sentence sent-num parallel))))))
+      (let* ((own (bcat-sentence--sentence sent-num source-file))
+             (verse (plist-get own :verse)))
+        (cond
+         (verse
+          (cl-find verse (bcat-sentence--sentences parallel)
+                   :key (lambda (s) (plist-get s :verse)) :test #'equal))
+         ((plist-get own :bhasya)
+          (let ((label (plist-get own :section-label)))
+            (cl-find-if (lambda (s) (and (plist-get s :bhasya)
+                                         (equal label (plist-get s :section-label))))
+                        (bcat-sentence--sentences parallel))))
+         (t (bcat-sentence--sentence sent-num parallel)))))))
 
 (defun bcat-sentence--parallel-segs (sent-num source-file)
   "The segments ((NUM . TEXT) …) of the sentence of the other language
@@ -234,9 +298,14 @@ order."
 (defun bcat-sentence-owner (sent-num source-file)
   "The sentence (a plist) whose file holds SENT-NUM of SOURCE-FILE: in
 verse mode the verse of its Section (a bhāṣya sentence has no file of
-its own), else the sentence itself; nil when there is none."
-  (let ((sentence (bcat-sentence--sentence sent-num source-file)))
-    (if (and sentence (not (plist-get sentence :verse))
+its own) — or, where the bhāṣya of a verse is a sentence pair
+\(`bcat-sentence-bhasya-pair-p'), the bhāṣya as a whole, for each of its
+sentences —, else the sentence itself; nil when there is none."
+  (let ((sentence (or (bcat-sentence--sentence sent-num source-file)
+                      (and source-file (file-readable-p source-file)
+                           (cl-find-if (lambda (s) (memq sent-num (plist-get s :members)))
+                                       (bcat-sentence--sentences source-file))))))
+    (if (and sentence (not (plist-get sentence :verse)) (not (plist-get sentence :bhasya))
              (bcat-sentence--verse-mode-p source-file))
         (cl-find-if (lambda (s) (plist-get s :verse))
                     (bcat-sentence--section-sentences sentence source-file))
@@ -272,9 +341,11 @@ SOURCE-FILE — the bhāṣya around the verse —, in order."
 (defun bcat-sentence--bhasya-texts (sent-num source-file)
   "The bhāṣya of the verse SENT-NUM of the Sanskrit SOURCE-FILE for the
 prompt: (SANSKRIT . TIBETAN), lines as transmitted, the Tibetan in
-Wylie; nil when there is none."
-  (let* ((own (bcat-sentence--sentence sent-num source-file))
-         (other (bcat-sentence--parallel-sentence sent-num source-file))
+Wylie; nil when there is none — and for a sentence that is no verse (the
+bhāṣya as a sentence pair of its own: it has none below it)."
+  (let* ((own (let ((s (bcat-sentence--sentence sent-num source-file)))
+                (and (plist-get s :verse) s)))
+         (other (and own (bcat-sentence--parallel-sentence sent-num source-file)))
          (skt (and own (bcat-sentence--bhasya-segs own source-file)))
          (tib (and other (bcat-sentence--bhasya-segs
                           other (bcat-sentence-parallel-source source-file)))))
@@ -286,10 +357,12 @@ Wylie; nil when there is none."
   "Verse mode: the bhāṣya of the verse SENT-NUM of SOURCE-FILE in both
 languages (Carsten 30.10.: „im Vers als zusätzliche Section (unten) mit
 Text und hint“) — the Sanskrit as Devanāgarī over IAST, the Tibetan as
-Uchen over Wylie; nil when the verse has none."
+Uchen over Wylie; nil when the verse has none, and for a sentence that
+is no verse (the bhāṣya as a sentence pair of its own)."
   (when (bcat-sentence--verse-mode-p source-file)
-    (let* ((own (bcat-sentence--sentence sent-num source-file))
-           (other (bcat-sentence--parallel-sentence sent-num source-file))
+    (let* ((own (let ((s (bcat-sentence--sentence sent-num source-file)))
+                  (and (plist-get s :verse) s)))
+           (other (and own (bcat-sentence--parallel-sentence sent-num source-file)))
            (own-b (and own (bcat-sentence--bhasya-segs own source-file)))
            (other-b (and other (bcat-sentence--bhasya-segs
                                 other (bcat-sentence-parallel-source source-file))))
@@ -540,7 +613,51 @@ named Śālinī for a Nardaṭaka); nil for prose and an unknown metre."
 (defun bcat-sentence--references (sent-num source-file)
   "The reference translations of sentence SENT-NUM: ((NAME . BODY) …)
 from the §-references of its Section and the sentence references —
-never Carsten's own „Übersetzung …“ rubric (as in the materializer)."
+never Carsten's own „Übersetzung …“ rubric (as in the materializer).
+Of the bhāṣya of a verse as a whole (`bcat-sentence--fold-bhasya'): what
+stands at its verse for the bhāṣya (`bcat-sentence--bhasya-references')."
+  (if (plist-get (bcat-sentence--sentence sent-num source-file) :bhasya)
+      (bcat-sentence--bhasya-references sent-num source-file)
+    (bcat-sentence--own-references sent-num source-file)))
+
+(declare-function bcat-handout-reference-parts "bcat-handout" (body))
+
+(defun bcat-sentence--bhasya-references (sent-num source-file)
+  "The reference translations of the bhāṣya SENT-NUM of SOURCE-FILE, the
+bhāṣya of a verse as a whole: ((NAME . BODY) …).  The reference files
+have them at the verse, verse and bhāṣya marked (3.12., „Verse:“ /
+„Bhāṣya:“, `bcat-sentence--reference-mark') — of each block of the
+verse of its Section the bhāṣya part; a block without one is left out."
+  (require 'bcat-handout)
+  (let ((sentence (bcat-sentence--sentence sent-num source-file)))
+    (cl-loop for verse in (bcat-sentence--section-sentences sentence source-file)
+             when (plist-get verse :verse)
+             append (cl-loop for block in (bcat-sentence--own-references
+                                           (plist-get verse :sent-num) source-file)
+                             for part = (cdr (bcat-handout-reference-parts (cdr block)))
+                             when part collect (cons (car block) part)))))
+
+(defun bcat-sentence--known-references (sent-num source-file)
+  "What the reference files have for sentence SENT-NUM, to tell a
+reference typed into its file from theirs
+\(`bcat-sentence--extra-references'): `bcat-sentence--references' — and
+for the bhāṣya of a verse as a whole the blocks of its verse too, whole.
+A file of the bhāṣya from before the verse mode (MSA IX, 14.10.: the
+references of the Section materialized in it) has them all, the
+verse-only ones included; none of them was added by hand."
+  (let ((refs (bcat-sentence--references sent-num source-file))
+        (sentence (bcat-sentence--sentence sent-num source-file)))
+    (if (not (plist-get sentence :bhasya))
+        refs
+      (append refs
+              (cl-loop for verse in (bcat-sentence--section-sentences sentence source-file)
+                       when (plist-get verse :verse)
+                       append (bcat-sentence--own-references (plist-get verse :sent-num)
+                                                             source-file))))))
+
+(defun bcat-sentence--own-references (sent-num source-file)
+  "`bcat-sentence--references' as the reference files have them for the
+number SENT-NUM."
   (let* ((secnum (ignore-errors (tibetan-cascade--sentence-lopez-section source-file sent-num)))
          (sec-file (and secnum (tibetan-cascade--refs-file source-file :section-refs)))
          (bodies (append (and sec-file (tibetan-cascade--section-ref-bodies sec-file secnum))
@@ -568,6 +685,7 @@ footnote definitions in them at the end (`bcat-analysis-footnotes-last')."
 (declare-function bcat-dossier-await "bcat-dossier" (verse-file doc))
 (declare-function bcat-commentary-verse-links "bcat-commentary" (sent-num source-file assignment))
 (declare-function bcat-commentary-ensure-file "bcat-commentary" (sent-num commentary-source))
+(declare-function bcat-commentary-bhasya-p "bcat-commentary" (commentary-source))
 
 (defun bcat-sentence--commentary-fields (sent-num source-file context &optional assignment)
   "CONTEXT with the links to the commentary (MSA: Sthiramati, 30.10.)
@@ -579,6 +697,9 @@ has something — a segment's links or the bhāṣya (31.10.: „Kommentare,
 wie Sthiramati im MSA, die unbedingt mit rein müssen“)."
   (let ((context
          (if (not (and (bcat-sentence--verse-mode-p source-file)
+                       ;; the commentator's lemmata are the verse's — not
+                       ;; those of the bhāṣya as a sentence pair of its own
+                       (plist-get (bcat-sentence--sentence sent-num source-file) :verse)
                        (progn (require 'bcat-commentary) (bcat-commentary-source source-file))))
              context
            (let ((links (bcat-commentary-verse-links sent-num source-file assignment)))
@@ -676,13 +797,18 @@ existing file (user slots, `created')."
                                            &optional extra-refs keep)
   "Write the template-built sentence file SENT-NUM to FILEPATH (C-c u A,
 no AI) and return FILEPATH.  EXTRA-REFS and KEEP as in
-`bcat-sentence-rump-context'."
-  (bcat-sentence--write
-   filepath
-   (bcat-sentence--render
-    (bcat-sentence-template-name source-file)
-    (bcat-sentence-rump-context sent-num segs source-file extra-refs keep)
-    source-file))
+`bcat-sentence-rump-context'.  SEGS are the segments the caller read
+under its heading — of the bhāṣya of a verse as a whole
+\(`bcat-sentence--fold-bhasya') the file has those of all its sentences."
+  (let ((sentence (bcat-sentence--sentence sent-num source-file)))
+    (bcat-sentence--write
+     filepath
+     (bcat-sentence--render
+      (bcat-sentence-template-name source-file)
+      (bcat-sentence-rump-context sent-num
+                                  (if (plist-get sentence :bhasya) (plist-get sentence :segs) segs)
+                                  source-file extra-refs keep)
+      source-file)))
   filepath)
 
 (defun bcat-sentence--template-sections (name source-file)
@@ -1486,7 +1612,8 @@ reference files' plus every one added by hand under Translations
 compared of FILE."
   (let ((refs (bcat-sentence--references sent-num source-file)))
     (append refs
-            (bcat-sentence--extra-references refs (bcat-sentence--compared file)))))
+            (bcat-sentence--extra-references (bcat-sentence--known-references sent-num source-file)
+                                             (bcat-sentence--compared file)))))
 
 (defun bcat-sentence--prepare (file sentence source-file)
   "Make FILE a file of its source's template before a fetch: create a
@@ -1503,7 +1630,7 @@ sections and references added by hand carried over.  Returns
       'created)
      ((not (equal (bcat-sentence-file-p file) (bcat-sentence-template-name source-file)))
       (bcat-sentence--save-visit file)
-      (let ((current (bcat-sentence--references sent-num source-file)))
+      (let ((current (bcat-sentence--known-references sent-num source-file)))
         (bcat-sentence-create-file
          sent-num segs source-file file
          (bcat-sentence--extra-references current (append (bcat-sentence--old-references file)
@@ -1633,7 +1760,11 @@ goes with the request (20.11., `bcat-sentence--reviewed-block')."
                           (let ((block (and file (bcat-sentence--reviewed-block file))))
                             (and block (list block))))))
     (if (bcat-sentence--sanskrit-p source-file)
-        (let ((verse-mode (bcat-sentence--verse-mode-p source-file)))
+        ;; the bhāṣya below it as context, hint and translation asked
+        ;; for: a verse's request — not that of the bhāṣya as a sentence
+        ;; pair of its own
+        (let ((verse-mode (and (plist-get sentence :verse)
+                               (bcat-sentence--verse-mode-p source-file))))
           (cons (bcat-analysis-sanskrit-system-prompt
                  target verse-mode (equal (bcat-sentence-template-name source-file) "sanskrit")
                  (bcat-sentence--sanskrit-checklist source-file))
@@ -1821,7 +1952,8 @@ Tibetan file has the bhāṣya below the verse) asks for the translation
 of the Tibetan bhāṣya too (3.12.) and, the Sanskrit bhāṣya beside it,
 where the two differ in content (4.12.)."
   (let* ((n (plist-get sentence :sent-num))
-         (bhasya (and (bcat-sentence--paired-p source-file)
+         (bhasya (and (plist-get sentence :verse)
+                      (bcat-sentence--paired-p source-file)
                       (bcat-sentence--verse-mode-p source-file)))
          (texts (and bhasya (bcat-sentence--bhasya-texts n source-file)))
          (meta (ignore-errors (tibetan-analysis--read-source-metadata source-file)))
@@ -1997,6 +2129,22 @@ request through the queue."
             (bcat-sentence--land f sentence source-file refs response))))))
     'fired))
 
+(defun bcat-sentence--with-bhasya (sentences source-file)
+  "SENTENCES — the sentences a C-c u G on SOURCE-FILE is for, each the
+owner of its file — with what goes with them where the bhāṣya of a verse
+is a sentence pair of its own (`bcat-sentence-bhasya-pair-p'): C-c u G
+on the verse or on its bhāṣya is C-c u G on both, the verse first
+\(Carsten 30.10. of the commentary: „immer beide“).  Else SENTENCES."
+  (if (not (bcat-sentence-bhasya-pair-p source-file))
+      sentences
+    (delete-dups
+     (cl-loop for s in sentences
+              append (if (or (plist-get s :verse) (plist-get s :bhasya))
+                         (let ((section (bcat-sentence--section-sentences s source-file)))
+                           (append (cl-remove-if-not (lambda (x) (plist-get x :verse)) section)
+                                   (cl-remove-if-not (lambda (x) (plist-get x :bhasya)) section)))
+                       (list s))))))
+
 (defun bcat-sentence-fetch (scope &optional force)
   "C-c u G for a source with a template (§5.74): every sentence of
 SCOPE gets its file in the template form (created, or rebuilt from the
@@ -2029,23 +2177,43 @@ from the same requests.  Returns (:sentences N :fired N :complete N
          ;; source, the commentator(s)
          (commentaries (and (bcat-sentence--verse-mode-p src)
                             (progn (require 'bcat-commentary) (bcat-commentary-sources src))))
+         ;; 4.12.: … but not the bhāṣya as a document where it is
+         ;; analysed as a sentence pair of its own — the same text twice
+         ;; else.  A document that is there stays (nothing is deleted),
+         ;; and is the handout's until the pair is analysed.
+         (commentaries (if (bcat-sentence-bhasya-pair-p src)
+                           (cl-remove-if #'bcat-commentary-bhasya-p commentaries)
+                         commentaries))
          (pair (bcat-sentence--paired-p src))
          (label (plist-get scope :label))
          ;; From the Tibetan source: its sentence → its verse (verse
          ;; mode) → the Sanskrit sentence that goes with it.
          (nums (if redirect
                    (delq nil (mapcar (lambda (n)
-                                       (plist-get (bcat-sentence--parallel-sentence
-                                                   (or (plist-get (bcat-sentence-owner n given) :sent-num) n)
-                                                   given)
-                                                  :sent-num))
+                                       (let ((owner (bcat-sentence-owner n given)))
+                                         (plist-get
+                                          (or (bcat-sentence--parallel-sentence
+                                               (or (plist-get owner :sent-num) n) given)
+                                              ;; a Tibetan bhāṣya the Sanskrit
+                                              ;; has none for: its verse
+                                              (let ((verse (and (plist-get owner :bhasya)
+                                                                (cl-find-if
+                                                                 (lambda (s) (plist-get s :verse))
+                                                                 (bcat-sentence--section-sentences owner given)))))
+                                                (and verse (bcat-sentence--parallel-sentence
+                                                            (plist-get verse :sent-num) given))))
+                                          :sent-num)))
                                      (plist-get scope :sent-nums)))
                  (plist-get scope :sent-nums)))
          (folder (file-name-as-directory
                   (expand-file-name "analysis" (file-name-directory src))))
-         ;; Verse mode: a bhāṣya sentence stands for its verse.
-         (sentences (delete-dups
-                     (delq nil (mapcar (lambda (n) (bcat-sentence-owner n src)) nums))))
+         ;; Verse mode: a bhāṣya sentence stands for its verse — where
+         ;; the bhāṣya is a sentence pair of its own, either stands for
+         ;; both (`bcat-sentence--with-bhasya').
+         (sentences (bcat-sentence--with-bhasya
+                     (delete-dups
+                      (delq nil (mapcar (lambda (n) (bcat-sentence-owner n src)) nums)))
+                     src))
          (file-of (lambda (s) (tibetan-sentence--filepath (plist-get s :sent-num) folder src))))
     (bcat-status-begin (if force "C-u C-c u G" "C-c u G") label
                        (mapcar (lambda (s) (cons (funcall file-of s)
@@ -2068,8 +2236,10 @@ from the same requests.  Returns (:sentences N :fired N :complete N
              ;; verse (Phywa pa: an introduction to the group and the
              ;; Section on the pair) — those still to be analysed
              ;; … as ((COMMENTARY . SECTION) …)
+             ;; — of a verse: the commentator comments on the verse,
+             ;; the bhāṣya as a sentence pair of its own has none
              (covering (lambda (s)
-                         (cl-loop for commentary in commentaries
+                         (cl-loop for commentary in (and (not (plist-get s :bhasya)) commentaries)
                                   append (mapcar (lambda (sec) (cons commentary sec))
                                                  (bcat-commentary-sections (plist-get s :section-label)
                                                                            src commentary)))))
@@ -2139,7 +2309,17 @@ from the same requests.  Returns (:sentences N :fired N :complete N
             (when (fboundp 'bcat-dossier-await)
               (dolist (o open)
                 (dolist (cs (cdr o))
-                  (bcat-dossier-await (funcall file-of (car o)) (bcat-commentary-file (cdr cs) (car cs))))))
+                  (bcat-dossier-await (funcall file-of (car o)) (bcat-commentary-file (cdr cs) (car cs)))))
+              ;; 4.12.: likewise the bhāṣya that is fetched with its
+              ;; verse as a sentence pair of its own — one PDF, when
+              ;; both are there
+              (dolist (c todo)
+                (when (plist-get (car c) :bhasya)
+                  (dolist (v todo)
+                    (when (and (plist-get (car v) :verse)
+                               (equal (plist-get (car v) :section-label)
+                                      (plist-get (car c) :section-label)))
+                      (bcat-dossier-await (funcall file-of (car v)) (funcall file-of (car c))))))))
             ;; the verses …
             (dolist (c todo)
               (when (eq 'fired

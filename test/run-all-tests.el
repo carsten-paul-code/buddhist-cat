@@ -299,6 +299,7 @@ body in the test suite (the transport self-tests only).")
 
 ;; 3.12.: the reading handout in two parts (Reading / Philological analysis).
 (condition-case nil (require 'bcat-handout-test) (error nil))
+(condition-case nil (require 'bcat-bhasya-pair-test) (error nil))
 (condition-case nil (require 'bcat-quotation-test) (error nil))
 
 ;; ---------------------------------------------------------------------------

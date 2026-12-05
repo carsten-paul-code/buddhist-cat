@@ -1306,6 +1306,30 @@ analysis and the documents' analysis."
          (differ . ,(bcat-handout--differ 'bhasya-difference ctx pctx))
          (before . ,(and hint (format "*%s:* %s" (bcat-handout-label 'hint lang) hint))))))))
 
+(defun bcat-handout--of-the-verse (unit file ctx lang)
+  "UNIT, the unit of the sentence FILE of a bhāṣya, as the bhāṣya of the
+verse whose file has the fields CTX — when FILE is the bhāṣya of a verse
+as a whole (4.12., a sentence pair of its own,
+`bcat-sentence--fold-bhasya'): the hint of the verse's analysis on its
+bhāṣya stays, before the analysis of the pair, and its reference
+translations are the bhāṣya part of the verse's
+\(`bcat-sentence--bhasya-references'; `references-of-verse' says so to
+`bcat-handout--share-references').  Else — the bhāṣya sentence of AS —
+UNIT as it is; nil without UNIT."
+  (let ((source (tibetan-sentence--source-file-from-analysis file))
+        (n (tibetan-sentence--sent-id-from-filename file)))
+    (if (not (and unit source n (plist-get (bcat-sentence--sentence n source) :bhasya)))
+        unit
+      (let ((hint (bcat-dossier--filled (alist-get 'bhasya-hint ctx)))
+            (analysis (alist-get 'analysis unit)))
+        `((references-of-verse . t)
+          (analysis . ,(if hint
+                           (string-join (delq nil (list (format "*%s:* %s" (bcat-handout-label 'hint lang) hint)
+                                                        analysis))
+                                        "\n\n")
+                         analysis))
+          ,@unit)))))
+
 (defun bcat-handout--share-references (first bhasya)
   "(FIRST . BHASYA), the unit of the text and the unit of its bhāṣya (or
 nil), with the reference translations where they belong: with a unit
@@ -1317,7 +1341,9 @@ it, the text has its blocks whole."
          (own (and bhasya (if (assq 'references-whole bhasya)
                               (alist-get 'references-whole bhasya)
                             (alist-get 'references bhasya))))
-         (theirs (delq nil (list own part))))
+         ;; `references-of-verse': its own ARE the bhāṣya part of the
+         ;; text's (`bcat-handout--of-the-verse') — not a second time
+         (theirs (delq nil (if (alist-get 'references-of-verse bhasya) (list own) (list own part)))))
     (cons (if part
               first
             (cons (cons 'references (alist-get 'references-whole first)) first))
@@ -1346,12 +1372,17 @@ nil when LEAD is no sentence file of a template."
              (sigla (list (bcat-dossier--siglum source)
                           (bcat-dossier--siglum (bcat-sentence-parallel-source source))))
              (bh-file (plist-get files :bhasya))
+             ;; 4.12.: a sentence file of the bhāṣya goes before the
+             ;; block below the verse (MSA with #+CAT_BHASYA: pair, once
+             ;; the pair is there; AS has no such block)
              (shared (bcat-handout--share-references
                       first
-                      (or (bcat-handout--bhasya-unit ctx pctx source lead dossier lang 2 sigla)
-                          (and bh-file
-                               (bcat-handout--sentence-unit bh-file lang 2 (bcat-handout-label 'bhasya lang)
-                                                            "u2-")))))
+                      (or (and bh-file
+                               (bcat-handout--of-the-verse
+                                (bcat-handout--sentence-unit bh-file lang 2 (bcat-handout-label 'bhasya lang)
+                                                             "u2-")
+                                bh-file ctx lang))
+                          (bcat-handout--bhasya-unit ctx pctx source lead dossier lang 2 sigla))))
              (bhasya (cdr shared))
              (units (list (car shared)))
              (layers (alist-get 'layers dossier))

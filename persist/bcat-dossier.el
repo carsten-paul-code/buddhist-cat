@@ -302,7 +302,12 @@ SOURCE, or nil."
 (defun bcat-dossier-files (file)
   "The files of the dossier the sentence FILE belongs to: (:lead FILE
 :source S :sent-num N :bhasya FILE-or-nil) — the lead is the Sanskrit
-file of a pair and the root sentence of an AS bhāṣya sentence."
+file of a pair, the root sentence of an AS bhāṣya sentence and the verse
+of a bhāṣya that is a sentence pair of its own (4.12., MSA:
+`bcat-sentence-bhasya-pair-p'); :bhasya the sentence file of its
+bhāṣya, when there is one — of such a pair once it is analysed: a file
+only laid out has nothing to show, and what the verse file has of the
+bhāṣya (its text, translation and hint) stays in its place till then."
   (let* ((source (tibetan-sentence--source-file-from-analysis file))
          (n (tibetan-sentence--sent-id-from-filename file)))
     (when (and source n)
@@ -317,9 +322,30 @@ file of a pair and the root sentence of an AS bhāṣya sentence."
           (when root
             (setq n root
                   file (tibetan-sentence--filepath root (bcat-sentence--analysis-folder source) source)))))
+      ;; the bhāṣya of a verse as a whole: its verse leads
+      (let* ((own (bcat-sentence--sentence n source))
+             (verse (and (plist-get own :bhasya)
+                         (cl-find-if (lambda (s) (plist-get s :verse))
+                                     (bcat-sentence--section-sentences own source)))))
+        (when verse
+          (setq n (plist-get verse :sent-num)
+                file (tibetan-sentence--filepath n (bcat-sentence--analysis-folder source) source))))
       (let* ((next (bcat-dossier--neighbour n source 1))
-             (bhasya (and next (bcat-dossier--asbh-p next source)
-                          (tibetan-sentence--filepath next (bcat-sentence--analysis-folder source) source))))
+             (own (bcat-sentence--sentence n source))
+             (whole (and (plist-get own :verse)
+                         (cl-find-if (lambda (s) (plist-get s :bhasya))
+                                     (bcat-sentence--section-sentences own source))))
+             (bhasya (cond (whole
+                            (let ((f (tibetan-sentence--filepath (plist-get whole :sent-num)
+                                                                 (bcat-sentence--analysis-folder source)
+                                                                 source)))
+                              (and (file-exists-p f)
+                                   (not (eq 'full (bcat-sentence-fetch-state
+                                                   f (mapcar #'car (plist-get whole :segs)))))
+                                   f)))
+                           ((and next (bcat-dossier--asbh-p next source))
+                            (tibetan-sentence--filepath next (bcat-sentence--analysis-folder source)
+                                                        source)))))
         (list :lead file :source source :sent-num n
               :bhasya (and bhasya (file-exists-p bhasya) bhasya))))))
 
@@ -396,12 +422,18 @@ With PDF a layer whose analysis is in documents of its own names them
                         (concat "Analyse: "
                                 (mapconcat (lambda (doc) (plist-get (bcat-export-info doc) :label))
                                            docs " · ")))))
-          (setq bhasya-docs (cl-loop for c in sources
-                                     when (bcat-commentary-bhasya-p c) append (funcall docs-of c)))
           (let ((bh (bcat-dossier-bhasya-layer ctx))
                 (bh-file (plist-get files :bhasya)))
+            ;; the documents of the analysed bhāṣya — unless it has a
+            ;; sentence file of its own (4.12.: then that is its analysis)
+            (setq bhasya-docs (and (not (and bh bh-file))
+                                   (cl-loop for c in sources
+                                            when (bcat-commentary-bhasya-p c) append (funcall docs-of c))))
             (cond
-             (bh
+             ;; (4.12.: a sentence file of the bhāṣya goes before the
+             ;; block below the verse — the bhāṣya as a sentence pair
+             ;; of its own, `bcat-sentence-bhasya-pair-p')
+             ((and bh (not bh-file))
               (dolist (doc bhasya-docs) (push (cons "Bhāṣya" doc) links))
               (push `((heading . ,(bcat-dossier--heading 2 "Bhāṣya" sigla))
                       ;; its Tibetan analysed: in the document of the
@@ -701,6 +733,16 @@ no gap between them)."
        (cl-some (lambda (kind) (tibetan-discussion--inflight-p kind lead))
                 '("bcat-analysis" "bcat-tibetan" "bcat-align"))))
 
+(defun bcat-dossier--bhasya-lead (file)
+  "The verse file whose dossier the sentence FILE belongs to when FILE
+is the file of a verse's bhāṣya as a whole
+\(`bcat-sentence--fold-bhasya'), else nil."
+  (let ((source (tibetan-sentence--source-file-from-analysis file))
+        (n (tibetan-sentence--sent-id-from-filename file)))
+    (and source n
+         (plist-get (bcat-sentence--sentence n source) :bhasya)
+         (plist-get (bcat-dossier-files file) :lead))))
+
 (defun bcat-dossier-export-files (file)
   "The files whose dossier C-c u H is to export now that FILE has
 landed — Carsten 5.11.: „doppelten Upload weg“.  One C-c u G on a verse
@@ -714,22 +756,27 @@ when all of it is there:
   to several verses, each gets its PDF —, when none waited (the
   commentary fetched alone) its first verse; never a verse a request of
   which is still in flight (11.11., MSA IX.62: only that — its own
-  landing exports then)."
+  landing exports then).
+- FILE the sentence file of a verse's bhāṣya (4.12., the bhāṣya as a
+  sentence pair of its own): as a commentary document — it has no PDF
+  of its own, its verse's has it."
   (require 'bcat-commentary)
-  (if (equal (bcat-sentence-file-p file) "commentary")
-      (let* ((lead (bcat-dossier--lead-of file))
-             (waiting (gethash (and lead (expand-file-name lead)) bcat-dossier--awaiting))
-             (free (bcat-dossier-landed file)))
-        (cl-remove-if #'bcat-dossier--verse-running-p
-                      (or free
-                          ;; nobody waited for it, and its first verse
-                          ;; waits for nothing else
-                          (and lead (not waiting) (list lead)))))
-    (unless (or (gethash (expand-file-name file) bcat-dossier--awaiting)
-                (let ((ctx (ignore-errors (bcat-dossier-context file))))
-                  (cl-some (lambda (doc) (gethash doc bcat-commentary--runs))
-                           (alist-get 'commentary-docs ctx))))
-      (list file))))
+  (let* ((commentary (equal (bcat-sentence-file-p file) "commentary"))
+         (verse (and (not commentary) (bcat-dossier--bhasya-lead file))))
+    (if (or commentary verse)
+        (let* ((lead (if commentary (bcat-dossier--lead-of file) verse))
+               (waiting (gethash (and lead (expand-file-name lead)) bcat-dossier--awaiting))
+               (free (bcat-dossier-landed file)))
+          (cl-remove-if #'bcat-dossier--verse-running-p
+                        (or free
+                            ;; nobody waited for it, and its first verse
+                            ;; waits for nothing else
+                            (and lead (not waiting) (list lead)))))
+      (unless (or (gethash (expand-file-name file) bcat-dossier--awaiting)
+                  (let ((ctx (ignore-errors (bcat-dossier-context file))))
+                    (cl-some (lambda (doc) (gethash doc bcat-commentary--runs))
+                             (alist-get 'commentary-docs ctx))))
+        (list file)))))
 
 (defun bcat-dossier-export-pending-p (file)
   "Non-nil when nothing is to be exported yet for FILE
