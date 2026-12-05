@@ -83,6 +83,22 @@ for niyantraṇa) and its index loaded."
                                      (title . "kula") (kind . "concept") (stub . :json-false)
                                      (tags . ["tradition_saiva"])
                                      (keys . ["kula"]))
+                                    ((id . "20250901T000001") (file . "20250901T000001--sunyata.org")
+                                     (title . "śūnyatā") (kind . "concept") (stub . :json-false)
+                                     (tags . ["tradition_madhyamaka"])
+                                     (keys . ["sunyata"]))
+                                    ((id . "20250901T000002") (file . "20250901T000002--prasanga.org")
+                                     (title . "prasaṅga") (kind . "concept") (stub . :json-false)
+                                     (tags . ["tradition_madhyamaka"])
+                                     (keys . ["prasanga"]))
+                                    ((id . "20250901T000003") (file . "20250901T000003--vyavahara.org")
+                                     (title . "vyavahāra") (kind . "concept") (stub . :json-false)
+                                     (tags . ["type_concept"])
+                                     (keys . ["vyavahara"]))
+                                    ((id . "20250901T000004") (file . "20250901T000004--vyavahara.org")
+                                     (title . "vyavahāra") (kind . "concept") (stub . :json-false)
+                                     (tags . ["tradition_madhyamaka"])
+                                     (keys . ["vyavahara"]))
                                     ((id . "20261001T000000") (file . "20261001T000000--niyantrana.org")
                                      (title . "niyantraṇa") (kind . "concept") (stub . :json-false)
                                      (sanskrit . "niyantraṇa") (english . "restraint, control")
@@ -589,6 +605,55 @@ and not in the parentheses."
             (should (string-match-p
                      (regexp-quote (concat "- TĀ 1.1 ⟦7⟧: /byin-pa-chen-po/ — the great emission " link))
                      (bcat-zettel-test--read visarga))))
+        (delete-directory dir t)))))
+
+(ert-deftest bcat-zettel-link-untagged-zettel-in-buddhist-text ()
+  "A zettel without a tradition is general Buddhist (Carsten 5.12.2026:
+„Ja, einbauen“ — in bden gnyis, a Madhyamaka text, 18 heads stayed
+unlinked though the Kasten has them: chos nyid, don dam bden pa, thabs
+…): in a text of a Buddhist tradition it links — after a zettel of the
+tradition itself, never one of another tradition.  A text outside
+Buddhism (`bcat-zettel-traditions-outside': the Tantrāloka) keeps to
+its own zettels, as since 5.11."
+  (bcat-zettel-test--with-kasten
+    ;; Through the context: two Madhyamaka terms decide; the third has a
+    ;; zettel without a tradition.
+    (let* ((ctx '((segments . (((num . 1) (concepts . "*śūnyatā*: emptiness. *prasaṅga*: consequence."))
+                               ((num . 2) (concepts . "/phung po/ (skandha): the aggregates."))))))
+           (c2 (alist-get 'concepts (cadr (alist-get 'segments (bcat-zettel-link-context ctx))))))
+      (should (equal "/[[denote:20250522T150000][phung po]]/ (skandha): the aggregates." c2)))
+    ;; Another tradition's zettel stays out; the tradition's own goes
+    ;; before the general one.
+    (should (equal "*kalā*: a part. *[[denote:20250822T092830][jñāna]]*: knowledge."
+                   (bcat-zettel-link "*kalā*: a part. *jñāna*: knowledge." "tradition_madhyamaka")))
+    (should (equal "*[[denote:20250901T000004][vyavahāra]]*: convention."
+                   (bcat-zettel-link "*vyavahāra*: convention." "tradition_madhyamaka")))
+    (should (equal "*[[denote:20250901T000003][vyavahāra]]*: convention."
+                   (bcat-zettel-link "*vyavahāra*: convention." "tradition_yogacara")))
+    ;; Outside Buddhism: as before.
+    (should (equal "*jñāna*: knowledge." (bcat-zettel-link "*jñāna*: knowledge." "tradition_saiva")))
+    (let ((bcat-zettel-traditions-outside '("tradition_madhyamaka")))
+      (should (equal "*jñāna*: knowledge." (bcat-zettel-link "*jñāna*: knowledge." "tradition_madhyamaka"))))))
+
+(ert-deftest bcat-zettel-prompt-block-untagged-zettel ()
+  "What links goes to Claude: in a text of a Buddhist tradition the
+zettel without a tradition stands in the block too; in a Śaiva text
+not, as since 5.11."
+  (bcat-zettel-test--with-kasten
+    (let* ((dir (make-temp-file "bcat-text-" t))
+           (src (expand-file-name "bden-gnyis-cat.org" dir))
+           (sent (expand-file-name "analysis/sent-001-bden.org" dir))
+           (texts '("atra madvāgaśaktāpi yanniyantraṇamullaset /")))
+      (unwind-protect
+          (progn
+            (make-directory (expand-file-name "analysis" dir))
+            (with-temp-file sent
+              (insert "* Sentence\n** Concepts\n⟦1⟧ *śūnyatā* — emptiness; *prasaṅga* — consequence.\n\n** Translations compared\n"))
+            (should (string-match-p "niyantraṇa (Skt\\. niyantraṇa; restraint, control)"
+                                    (or (bcat-zettel-prompt-block texts src) "")))
+            (with-temp-file sent
+              (insert "* Sentence\n** Concepts\n⟦1⟧ *kalā* — power; *visarga* — emission.\n\n** Translations compared\n"))
+            (should-not (string-match-p "niyantraṇa" (or (bcat-zettel-prompt-block texts src) ""))))
         (delete-directory dir t)))))
 
 (ert-deftest bcat-zettel-key ()

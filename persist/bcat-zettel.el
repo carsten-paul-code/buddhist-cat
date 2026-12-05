@@ -20,6 +20,11 @@
 ;;             zettel of its own links to the zettel of its equivalent in
 ;;             parentheses („/rdzogs par longs spyod pa'i sku/
 ;;             (sāṃbhogikakāya): …“).
+;;             Of several zettels of one name the tradition most terms
+;;             of the text share decides (5.11.); a zettel without a
+;;             tradition is general Buddhist and links in every text but
+;;             one outside Buddhism (5.12., the Tantrāloka:
+;;             `bcat-zettel-traditions-outside').
 ;;   Belege    the passage goes into each linked zettel as a marked line
 ;;             under * Belegstellen … (Carsten: automatically, „ja,
 ;;             bitte“): the place, the word of the passage and what it
@@ -101,15 +106,38 @@ them —, or nil."
     (maphash (lambda (k v) (when (> v top) (setq best k top v))) counts)
     (and best (> (* 2 top) n) best)))
 
+(defcustom bcat-zettel-traditions-outside
+  '("tradition_saiva" "tradition_mimamsa" "tradition_nyaya" "tradition_vedanta"
+    "tradition_carvaka" "tradition_bon")
+  "The traditions outside Buddhism (tags of the Kasten).  In a text of
+one of them only its own zettels link (5.11., TĀ 1.1: jñāna, a Śaiva
+power, went to Kramer's epistemology); in every other text with a
+tradition a zettel WITHOUT a tradition links too — it is general
+Buddhist (`bcat-zettel--fitting')."
+  :type '(repeat string)
+  :group 'buddhist-cat)
+
+(defun bcat-zettel--fitting (ids tradition)
+  "Those of the zettels IDS that belong in a text of TRADITION (the
+text's, `bcat-zettel--tradition'): without one all of them; else the
+zettels of that tradition — and where there is none of it, those
+without any tradition, which are general Buddhist, unless TRADITION
+stands outside Buddhism (`bcat-zettel-traditions-outside').  Never a
+zettel of another tradition.  Carsten 5.12.2026 („Ja, einbauen“): in
+bden gnyis, a Madhyamaka text, 18 heads stayed unlinked though the
+Kasten has them (chos nyid, don dam bden pa, thabs …) — 566 of its 1504
+zettels carry no tradition, the core terms of August 2025 among them."
+  (if (null tradition)
+      ids
+    (or (cl-remove-if-not (lambda (id) (member tradition (bcat-zettel--traditions id))) ids)
+        (and (not (member tradition bcat-zettel-traditions-outside))
+             (cl-remove-if #'bcat-zettel--traditions ids)))))
+
 (defun bcat-zettel--id-for (term &optional tradition)
   "The zettel id for TERM as written, or nil: of several the first that
-is no stub.  With TRADITION (the text's, `bcat-zettel--tradition') only
-zettels of that tradition — 5.11., TĀ 1.1: jñāna, a Śaiva power, went
-to the only zettel of that name, Kramer's epistemology."
-  (let* ((ids (bcat-zettel--candidates term))
-         (ids (if tradition
-                  (cl-remove-if-not (lambda (id) (member tradition (bcat-zettel--traditions id))) ids)
-                ids)))
+is no stub.  With TRADITION those that belong in a text of it
+\(`bcat-zettel--fitting')."
+  (let ((ids (bcat-zettel--fitting (bcat-zettel--candidates term) tradition)))
     (or (cl-find-if-not (lambda (id) (plist-get (tibetan-zettel-highlight-entry id) :stub)) ids)
         (car ids))))
 
@@ -423,8 +451,9 @@ ausgearbeitet“) tells it nothing.  nil: every zettel with a description."
   "The block of zettels for a sentence whose segments are TEXTS (as
 transmitted, any script), or nil: every zettel (no stub, with a
 description) whose index key of five letters or more stands in the text
-— of the text's tradition when it has one (SOURCE-FILE's sentences,
-`bcat-zettel--tradition') —, at most `bcat-zettel-prompt-max', each
+— those that belong in a text of its tradition when it has one
+\(SOURCE-FILE's sentences, `bcat-zettel--tradition'; what links,
+`bcat-zettel--fitting') —, at most `bcat-zettel-prompt-max', each
 with its labels and description; an instruction how the concept notes
 use them."
   (when (and bcat-zettel-in-prompt (bcat-zettel--index-p))
@@ -436,10 +465,9 @@ use them."
       (maphash (lambda (key ids)
                  (when (and (>= (length key) 5)
                             (cl-some (lambda (n) (string-match-p (regexp-quote key) n)) norm))
-                   (dolist (id ids)
+                   (dolist (id (bcat-zettel--fitting ids tradition))
                      (let ((e (tibetan-zettel-highlight-entry id)))
                        (when (and e (not (plist-get e :stub))
-                                  (or (null tradition) (member tradition (bcat-zettel--traditions id)))
                                   (not (assoc id hits)))
                          (push (cons id (length key)) hits))))))
                tibetan-zettel-highlight--index)
