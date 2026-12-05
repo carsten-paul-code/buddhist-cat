@@ -1174,6 +1174,19 @@ the text is described only as far as the request shows it."
     (should (string-match-p "check it against everything the request gives" prompt))
     (should (string-match-p "only as far as the request shows it" prompt))))
 
+(ert-deftest bcat-analysis-prompts-ask-for-each-point-once ()
+  "5.12. (Prüfung MSA IX.64/65, Ursache 10): the question mahāmāya or
+mahopāya stood about seven times in the philology part of one verse,
+and Structure retold Grammar.  Every analysis is told to argue a point
+in one place and to name it elsewhere by its segment."
+  (require 'bcat-commentary)
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)
+                        (bcat-commentary-system-prompt "en")))
+    (should (string-match-p "Argue each point once" prompt))
+    (should (string-match-p "does not retell" prompt))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G
