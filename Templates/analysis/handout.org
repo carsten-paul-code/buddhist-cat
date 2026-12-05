@@ -36,11 +36,12 @@ Teil 1 „Reading“, je Einheit (units: Vers/Text → Bhāṣya → Kommentar):
       translation (proposal), Reference translations (references),
       Later Tibetan commentary (later-commentary; nur am Vers),
       Translations compared (compared);
-  *** Key concepts — zuletzt (Carsten 4.12., nach der Lektüre von
-      msa-IX.64.pdf): die Begriffe der Einheit (concepts), je Begriff
-      ein Absatz, jeder Begriff EINMAL — auch wenn ihn mehrere Segmente
-      oder beide Sprachen erklären (`bcat-handout-key-concepts').  In
-      Teil 2 stehen sie nicht mehr.
+  Die Begriffe („Key concepts“) stehen in KEINEM der beiden Teile
+  (Carsten 4.12., zweimal: morgens aus Teil 2 — dort an jedem Segment —
+  ans Ende jeder Einheit von Teil 1; mittags „die key concepts gehören
+  … in condensed“): das Modul gibt sie als EINE Liste der Stelle weiter
+  (`bcat-handout-text', :concepts), C-c u H setzt sie ans Ende des
+  condensed.
   Was fehlt, entfällt samt Überschrift — kein Platzhalter.
 Teil 2 „Philological analysis“, wieder je Einheit: analysis (Vorlage
   handout-analysis bzw. die Philologie der Kommentardokumente).
@@ -193,12 +194,6 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 
 {{/compared}}
 {{/translations-p}}
-{{#concepts}}
-#+LATEX: \bcatneed{6}
-*** {{l-key-concepts}}
-{{concepts}}
-
-{{/concepts}}
 {{/units}}
 
 #+LATEX: \clearpage

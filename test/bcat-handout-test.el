@@ -591,13 +591,14 @@ no term stays as it is."
   (should-not (bcat-handout-key-concepts '(nil "" "  ")))
   (should-not (bcat-handout-key-concepts nil)))
 
-(ert-deftest bcat-handout-key-concepts-in-part-1 ()
-  "Carsten 4.12.: the concepts leave Part 2 — there they stood at every
-segment, the same one again and again — and stand in Part 1, per unit
-once, after its translations: „Key concepts“ (de „Schlüsselbegriffe“).
-The verse: of its Sanskrit and its Tibetan segments; the commentary: of
-its documents.  A unit without concepts has no such item."
-  (bcat-commentary-test--with-msa
+(defmacro bcat-handout-test--with-concepts (&rest body)
+  "Run BODY in the MSA fixture (`bcat-commentary-test--with-msa') with
+sentence 36 fetched from answers that name concepts: the Sanskrit verse
+*bimba*, the Tibetan verse *gzugs brnyan* (bimba) and *sems can*
+\(sattva), the commentary /zla ba/ (candra) at two segments and /sems
+can/ (sattva) at one."
+  (declare (indent 0))
+  `(bcat-commentary-test--with-msa
     (let ((sa (replace-regexp-in-string
                (regexp-quote "\"translation\": \"Just as the image of the moon\",")
                "\"translation\": \"Just as the image of the moon\", \"concepts\": \"*bimba* ('image'): the reflected image.\","
@@ -624,40 +625,94 @@ its documents.  A unit without concepts has no such item."
                   ((string-prefix-p "bcat-commentary" kind) comm)
                   (t sa)))
         (bcat-sentence-test--fetch-n src 36))
-      (let* ((file (tibetan-sentence--filepath 36 folder src))
-             (text (plist-get (bcat-handout-text file) :text))
-             (part1 (bcat-handout-test--between text "^\\* Reading$" "^\\* "))
-             (part2 (bcat-handout-test--between text "^\\* Philological analysis$" "^\\* "))
-             (verse (bcat-handout-test--between part1 "^\\*\\* 1 Verse" "^\\*\\* "))
-             (bhasya (bcat-handout-test--between part1 "^\\*\\* 2 Bhāṣya" "^\\*\\* "))
-             (comm (bcat-handout-test--between part1 "^\\*\\* 3 Sthiramati" "^\\*\\* ")))
-        ;; the files have them (the fixture is right)
-        (should (string-match-p "bimba\\* ('image')" (bcat-sentence-test--text-of file)))
-        (should (string-match-p (regexp-quote "*Concepts:* /zla ba/ (candra)")
-                                (bcat-sentence-test--text-of (expand-file-name "comm-IX.16-savbh.org" cfolder))))
-        ;; the verse: Sanskrit and Tibetan as one list, after the translations
-        (should (equal '("Sanskrit" "Tibetan" "Translations" "Key concepts")
-                       (bcat-handout-test--headings verse 3)))
-        (should (string-match-p
-                 (regexp-quote (concat "#+LATEX: \\bcatneed{6}\n*** Key concepts\n"
-                                       "*bimba* · *gzugs brnyan* ('image'): the reflected image.\n\n"
-                                       "*sems can* (sattva): sentient beings.\n"))
-                 verse))
-        (should-not (string-match-p "the reflection\\." verse))
-        ;; the commentary: each concept once
-        (should (equal '("Tibetan" "Key concepts") (bcat-handout-test--headings comm 3)))
-        (should (string-match-p
-                 (regexp-quote "*** Key concepts\n/zla ba/ (candra): the moon.\n\n/sems can/ (sattva): beings.\n")
-                 comm))
-        ;; a unit without concepts
-        (should-not (string-match-p "Key concepts" bhasya))
-        ;; Part 2 has none
-        (should-not (string-match-p "Concepts\\|bimba\\* ('image')\\|(candra)\\|(sattva)" part2))
-        (should (bcat-handout-test--targets-resolve text))
-        (let* ((bcat-handout-language "de")
-               (text (plist-get (bcat-handout-text file) :text)))
-          (should (string-match-p "^\\*\\*\\* Schlüsselbegriffe$" text))
-          (should-not (string-match-p "Key concepts\\|Begriffe:" text)))))))
+      ,@body)))
+
+(ert-deftest bcat-handout-key-concepts-leave-the-handout ()
+  "Carsten 4.12., twice: in the morning the concepts left Part 2 — there
+they stood at every segment, the same one again and again — for Part 1,
+per unit once; at noon (the list of the commentary alone ran over a page
+of the reading part): „die key concepts gehören … in condensed“ — lexicon
+knowledge for the preparation, not what is read in class.  The handout
+has them in neither part; it hands them on as ONE list for the passage
+\(:concepts) — the verse's Sanskrit and Tibetan segments, the bhāṣya, the
+commentary documents, each concept once whichever of them names it."
+  (bcat-handout-test--with-concepts
+    (let* ((file (tibetan-sentence--filepath 36 folder src))
+           (handout (bcat-handout-text file))
+           (text (plist-get handout :text)))
+      ;; the files have them (the fixture is right)
+      (should (string-match-p "bimba\\* ('image')" (bcat-sentence-test--text-of file)))
+      (should (string-match-p (regexp-quote "*Concepts:* /zla ba/ (candra)")
+                              (bcat-sentence-test--text-of (expand-file-name "comm-IX.16-savbh.org" cfolder))))
+      ;; neither part of the handout
+      (should (equal '("Sanskrit" "Tibetan" "Translations")
+                     (bcat-handout-test--headings
+                      (bcat-handout-test--between
+                       (bcat-handout-test--between text "^\\* Reading$" "^\\* ")
+                       "^\\*\\* 1 Verse" "^\\*\\* ")
+                      3)))
+      (should-not (string-match-p "Key concepts\\|Concepts:\\|bimba\\* ('image')\\|(candra)\\|(sattva)" text))
+      (should (bcat-handout-test--targets-resolve text))
+      ;; one list for the passage: *sems can* of the verse and /sems can/
+      ;; of the commentary are one concept, /zla ba/ of two segments one
+      (should (equal (concat "*bimba* · *gzugs brnyan* ('image'): the reflected image.\n\n"
+                             "*sems can* (sattva): sentient beings.\n\n"
+                             "/zla ba/ (candra): the moon.")
+                     (plist-get handout :concepts)))
+      (let ((bcat-handout-language "de"))
+        (should-not (string-match-p "Schlüsselbegriffe\\|Begriffe:"
+                                    (plist-get (bcat-handout-text file) :text))))))
+  ;; a passage without concepts has no list
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (should-not (plist-get (bcat-handout-text (tibetan-sentence--filepath 36 folder src)) :concepts))))
+
+(ert-deftest bcat-handout-condensed-ends-with-key-concepts ()
+  "Carsten 4.12.: the key concepts belong in the condensed.  With the
+handout in two parts C-c u H sets the condensed of the passage with one
+more part at its end — „Schlüsselbegriffe“, in the language the
+condensed is written in, a part with a jump target like the others —:
+the list of the handout (`bcat-handout-text', :concepts).  A passage
+that has no „Worum es geht“ yet gets a condensed of this part alone, so
+that the concepts stand somewhere.  Without the switch the PDFs are as
+before: the concepts at their segments, the condensed without the part."
+  (bcat-handout-test--with-concepts
+    (let ((file (tibetan-sentence--filepath 36 folder src))
+          (part (concat "* Schlüsselbegriffe\n:PROPERTIES:\n:CUSTOM_ID: condensed-concepts\n:END:\n"
+                        "*bimba* · *gzugs brnyan* ('image'): the reflected image.\n\n"
+                        "*sems can* (sattva): sentient beings.\n\n"
+                        "/zla ba/ (candra): the moon.\n"))
+          (condensed (lambda (exported)
+                       (cdr (cl-find-if (lambda (e) (string-match-p "-condensed\\.org\\'" (car e))) exported)))))
+      ;; no „Worum es geht“ yet: the part alone, under the title of a condensed
+      (let ((bcat-handout-layout 'two-parts))
+        (bcat-commentary-test--with-export-stubs
+          (let ((bcat-export-upload nil))
+            (bcat-export-file file)
+            (let ((text (funcall condensed exported)))
+              (should text)
+              (should (string-prefix-p "#+TITLE: MSA IX.16 — condensed\n" text))
+              (should (equal '("Schlüsselbegriffe") (bcat-handout-test--headings text 1)))
+              (should (string-suffix-p part text))))))
+      ;; with „Worum es geht“: its parts, then the concepts
+      (bcat-sentence-test--put-overview file "* Philology")
+      (let ((bcat-handout-layout 'two-parts))
+        (bcat-commentary-test--with-export-stubs
+          (let ((bcat-export-upload nil))
+            (bcat-export-file file)
+            (let ((text (funcall condensed exported)))
+              (should text)
+              (should (equal '("Vers" "Schlüsselbegriffe") (bcat-handout-test--headings text 1)))
+              (should (string-suffix-p (concat "\n\n" part) text))))))
+      ;; without the switch: as before
+      (let ((bcat-handout-layout nil))
+        (bcat-commentary-test--with-export-stubs
+          (let ((bcat-export-upload nil))
+            (bcat-export-file file)
+            (let ((text (funcall condensed exported)))
+              (should text)
+              (should-not (string-match-p "Schlüsselbegriffe" text)))))))))
 
 ;; ----------------------------------------------------------------------------
 ;; The pages (3.12.)
@@ -1433,8 +1488,8 @@ there is no such item."
 (ert-deftest bcat-handout-single-language-tibetan ()
   "A Tibetan sentence file alone (Tibetisch V) is one unit: in Part 1
 the Tibetan with the translation of the Tibetan — no Sanskrit block —
-and the references, last its key concepts (4.12.); in Part 2 its
-segments with their snippets."
+and the references (its key concepts stand in the condensed, 4.12.); in
+Part 2 its segments with their snippets."
   (bcat-sentence-test--with-source
     (bcat-sentence-test--with-stubs bcat-sentence-test--answer
       (bcat-sentence-test--fetch src))
@@ -1442,7 +1497,7 @@ segments with their snippets."
            (part1 (bcat-handout-test--between text "^\\* Reading$" "^\\* ")))
       (should (equal '("Reading" "Philological analysis") (bcat-handout-test--headings text 1)))
       (should (equal '("1 Verse") (bcat-handout-test--headings part1 2)))
-      (should (equal '("Tibetan" "Translations" "Key concepts")
+      (should (equal '("Tibetan" "Translations")
                      (bcat-handout-test--headings part1 3)))
       (should (string-match-p (regexp-quote "#+begin_verse\nབརྗོད་དུ་མེད་པ་བལྟར་མེད་པ། །\nbrjod du med pa bltar med pa/ /") part1))
       (should (string-match-p "^\\*Translation of the Tibetan:\\* Indescribable and invisible, immutable and uncompounded$" part1))

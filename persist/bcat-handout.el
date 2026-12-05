@@ -39,10 +39,14 @@
 ;;     Sanskrit and Tibetan differ in CONTENT — what the fetch says in
 ;;     `substantive_difference' (the bhāṣya: `bhasya_difference'); none
 ;;     where it names none.  What differs in form stays in Part 2.
-;;     Last in a unit of Part 1 (4.12., after reading msa-IX.64.pdf): its
-;;     „Key concepts“ — the concepts the files note at the segments, each
-;;     once per unit (`bcat-handout-key-concepts'); in Part 2 the same
-;;     concept stood at segment after segment, in both languages.
+;;     The concepts the files note at the segments stand in neither
+;;     part (4.12., twice: in Part 2 the same concept stood at segment
+;;     after segment, in both languages; as „Key concepts“ at the end of
+;;     each unit of Part 1 the commentary's alone ran over a page of the
+;;     reading part — „die key concepts gehören … in condensed“): the
+;;     handout hands them on as one list for the passage, each concept
+;;     once (:concepts, `bcat-handout-key-concepts'), and C-c u H sets it
+;;     at the end of the condensed (`bcat-export--with-key-concepts').
 ;;   Part 2 „Philological analysis“, again per unit: the segments as
 ;;     before — mark, original, table, → translation —, the reference
 ;;     snippets of a segment right at the segment, then its grammar, the
@@ -490,7 +494,7 @@ segment, not among the translations compared; only for a sentence with
          (mapconcat (lambda (nb) (format "*%s:* %s" (car nb) (string-trim (cdr nb)))) bodies "\n\n"))))
 
 ;; ----------------------------------------------------------------------------
-;; The key concepts of a unit
+;; The key concepts of a passage
 ;; ----------------------------------------------------------------------------
 
 (defconst bcat-handout--concept-head
@@ -567,11 +571,12 @@ with the terms of the entries merged into it (:more), „*nirmāṇakāya* ·
               (let ((rest (plist-get entry :rest))) (if (string-empty-p rest) "" (concat " " rest))))))
 
 (defun bcat-handout-key-concepts (texts)
-  "The „Key concepts“ of a unit for Part 1 (Carsten 4.12., after reading
+  "The „Key concepts“ of a passage (Carsten 4.12., after reading
 msa-IX.64.pdf: in Part 2 the concepts stood at every segment, the same
-one again and again): TEXTS, the concepts noted at its segments in the
-order of the text, as one list — a paragraph per concept, each concept
-once.  The same concept at several segments or in both languages — two
+one again and again; since noon of that day one list for the passage, at
+the end of its condensed): TEXTS, the concepts noted at its segments in
+the order of the text, as one list — a paragraph per concept, each
+concept once.  The same concept at several segments or in both languages — two
 entries that share a name, the term or its equivalent in parentheses
 \(`bcat-handout--concept-equivalents') — is one entry: the note of the
 first, under the terms of both.  nil when there is none."
@@ -698,8 +703,8 @@ is one: there they have their full analysis."
                 structure note differences discuss)
   "The fields of a segment that are something to read in Part 2: a
 segment with none of them is not there.  Its concepts are not among
-them — they stand in Part 1, once per unit (`bcat-handout-key-concepts',
-4.12.).")
+them — they stand in the condensed, once for the passage
+\(`bcat-handout-key-concepts', 4.12.).")
 
 (defun bcat-handout--prefix-points (text prefix)
   "TEXT with its points for the discussion — the targets <<point-N>> and
@@ -853,10 +858,13 @@ whole, running-devanagari, running-iast, running-uchen, running-wylie:
 differ — where the two differ in content, `bcat-handout--differ' —,
 proposal, references, compared — under the sigla of its document,
 `bcat-handout--print-sigla' —,
-later-commentary, concepts — `bcat-handout-key-concepts') and
+later-commentary) and
 `analysis', the text of Part 2 (template
 handout-analysis); `files', what its analysis is read from ((FILE .
-KIND) …, for the jumps).  `references' is the verse part of the
+KIND) …, for the jumps); `concept-texts', the concepts noted at its
+segments, Sanskrit then Tibetan, as the files have them — not in the
+handout, for the list of the passage (`bcat-handout-text', :concepts).
+`references' is the verse part of the
 reference translations (`bcat-handout--references'); their bhāṣya part
 and the blocks unparted come along as `bhasya-references' and
 `references-whole', for `bcat-handout--share-references'.  nil when
@@ -968,12 +976,11 @@ FILE is no sentence file of a template."
           (references-whole . ,(plist-get refs :whole))
           (compared . ,(bcat-handout--prefix-points (bcat-dossier--filled compared) prefix))
           (later-commentary . ,later)
-          ;; 4.12.: the concepts of its segments, Sanskrit then Tibetan,
-          ;; once per unit
-          (concepts . ,(bcat-handout-key-concepts
-                        (mapcar (lambda (s) (alist-get 'concepts s))
-                                (append (plist-get sides :sanskrit-segments)
-                                        (plist-get sides :tibetan-segments)))))
+          ;; 4.12.: the concepts of its segments, Sanskrit then Tibetan —
+          ;; as noted, for the one list of the passage
+          (concept-texts . ,(delq nil (mapcar (lambda (s) (alist-get 'concepts s))
+                                              (append (plist-get sides :sanskrit-segments)
+                                                      (plist-get sides :tibetan-segments)))))
           (analysis . ,(bcat-dossier--filled (string-trim analysis)))
           (files . ,(delq nil (list (cons file (if lead-skt "skt" "tib"))
                                     (and partner (cons partner-file (if lead-skt "tib" "skt"))))))
@@ -998,7 +1005,7 @@ with the blank lines after it; group 1 the concepts.")
 
 (defun bcat-handout--doc-concepts (doc)
   "The concepts the commentary document DOC notes at its segments, in
-order — for `bcat-handout-key-concepts'."
+order, as it has them — for `bcat-handout-key-concepts'."
   (let ((body (or (cdr (assoc "Philology" (bcat-handout--doc-sections doc))) ""))
         (out '()) (start 0))
     (while (string-match bcat-handout--doc-concepts-regexp body start)
@@ -1014,8 +1021,8 @@ jump back to the text is the unit's (under its heading; the bar at the
 foot has it on every page): at every sentence it led to the same place,
 the start of the unit — Part 1 has the commentary as a whole — and
 stood twice under the first one (3.12., IX.64 p. 15).  Without the
-concepts of its segments: they stand in Part 1, once per unit (4.12.,
-`bcat-handout--doc-concepts').  nil without the section."
+concepts of its segments: they stand in the condensed, once for the
+passage (4.12., `bcat-handout--doc-concepts').  nil without the section."
   (let ((body (bcat-dossier--filled
                (replace-regexp-in-string
                 bcat-handout--doc-concepts-regexp ""
@@ -1127,7 +1134,8 @@ for the mark.  nil without sentences."
 analysed bhāṣya's — in LANG, under TITLE with SIGLA: ITEMS its sentences
 for Part 1 — as a whole, three running blocks (`bcat-handout--running')
 —, the documents' „* Philology“ Part 2, sentence by sentence, the
-concepts of their segments its `concepts' for Part 1.  EXTRA:
+concepts of their segments its `concept-texts' (as noted, for the list
+of the passage — `bcat-handout-text', :concepts).  EXTRA:
 further fields (the Sanskrit of a bhāṣya, its hint as `before', set
 before the analysis; its Tibetan as a whole, when it has no sentences of
 its own)."
@@ -1142,8 +1150,7 @@ its own)."
        (title . ,title)
        (heading . ,(bcat-handout--heading no title sigla))
        (analysis . ,(bcat-dossier--filled analysis))
-       (concepts . ,(bcat-handout-key-concepts
-                     (cl-loop for doc in docs append (bcat-handout--doc-concepts doc))))
+       (concept-texts . ,(cl-loop for doc in docs append (bcat-handout--doc-concepts doc)))
        (docs . ,(mapcar (lambda (doc) (cons doc uid)) docs))
        (dir . ,(and docs (file-name-directory (car docs)))))
      ;; before EXTRA: with sentences the Tibetan of the unit is theirs
@@ -1415,14 +1422,20 @@ with the links into the files of the handout as jumps
 
 (defun bcat-handout-text (file)
   "The reading handout the sentence FILE belongs to, or nil: (:lead
-LEAD :lang LANG :head LINES :text ORG) — LEAD the file that leads it
+LEAD :lang LANG :head LINES :text ORG :concepts LIST) — LEAD the file
+that leads it
 \(the Sanskrit file of a pair, the verse of a commentary document, the
 root sentence of an AS bhāṣya sentence), LINES the running head in the
 language of the handout, ORG its text: Part 1 Reading, Part 2
 Philological analysis, each per unit (`bcat-handout--units'), then
 Further reading and Notes, at the very end the list of sigla of the
 document (`bcat-handout-sigla'); a bar of jumps at the foot of every
-page.
+page.  LIST — the key concepts of the passage, which the handout itself
+does not print (Carsten 4.12.: „die key concepts gehören … in
+condensed“): what its units note at their segments, verse → bhāṣya →
+commentary, as one list, each concept once
+\(`bcat-handout-key-concepts'), or nil — for the end of the condensed
+\(`bcat-export--with-key-concepts').
 Nothing is fetched, no file changed.  nil when FILE belongs to no
 sentence file of a template."
   (require 'bcat-export)
@@ -1468,7 +1481,11 @@ sentence file of a template."
               :head (bcat-export-head-lines (plist-get info :folder)
                                             (bcat-handout-work-title source lang)
                                             n (plist-get info :verse) sentence-word)
-              :text (bcat-handout--drop-dangling text))))))
+              :text (bcat-handout--drop-dangling text)
+              ;; from what the units note, not from a list per unit: the
+              ;; merged text of one does not merge again with another's
+              :concepts (bcat-handout-key-concepts
+                         (cl-loop for u in units append (alist-get 'concept-texts u))))))))
 
 (provide 'bcat-handout)
 ;;; bcat-handout.el ends here

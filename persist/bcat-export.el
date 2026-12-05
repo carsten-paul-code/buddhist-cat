@@ -1889,6 +1889,33 @@ generated one's mark.  nil when none of them has one."
                                       (nth 0 p) (nth 1 p) (string-trim (nth 2 p))))
                             parts "")))))
 
+(declare-function bcat-handout-label "bcat-handout" (key lang))
+
+(defun bcat-export--with-key-concepts (text handout file)
+  "TEXT — the condensed of the sentence FILE as org text, or nil when it
+has no „Worum es geht“ yet — with the key concepts of the passage as
+its last part (Carsten 4.12.: „die key concepts gehören … in
+condensed“ — lexicon knowledge for the preparation, not what is read in
+class): the list of HANDOUT, the handout in two parts FILE belongs to
+\(`bcat-handout-text', :concepts — each concept once, whichever of
+verse, bhāṣya and commentary notes it), under „Schlüsselbegriffe“ in
+the language the condensed is written in
+\(`bcat-analysis-overview-language'), a part with a jump target like the
+others.  Without TEXT the part alone, under the title of a condensed:
+the handout no longer prints the concepts, so they stand here.  TEXT as
+it is without HANDOUT (the old layout has the concepts at their
+segments) or when it names none."
+  (let ((concepts (plist-get handout :concepts)))
+    (if (not concepts)
+        text
+      (concat (if text
+                  (concat (string-trim-right text) "\n\n")
+                (format "#+TITLE: %s — %s\n#+OPTIONS: toc:nil num:nil title:nil author:nil date:nil\n\n"
+                        (plist-get (bcat-export-info file) :label) bcat-export-overview-name))
+              (format "* %s\n:PROPERTIES:\n:CUSTOM_ID: condensed-concepts\n:END:\n%s\n"
+                      (bcat-handout-label 'key-concepts bcat-analysis-overview-language)
+                      (string-trim concepts))))))
+
 (defun bcat-export--earlier-overviews (file target flat)
   "The documents of the old name („<label> Worum es geht“) that C-c u H
 put on the reMarkable for the section of FILE — its own (TARGET with
@@ -1953,7 +1980,10 @@ reports it.  Returns the PDF, or nil when nothing was set."
            (bcat-export-language bcat-analysis-overview-language)
            (head (bcat-export--head-in info bcat-export-language))
            (target (or (plist-get info :handout) (concat (file-name-sans-extension lead) ".pdf")))
-           (text (bcat-export--condensed-text lead))
+           ;; 4.12.: with the handout in two parts, the key concepts of
+           ;; the passage at its end
+           (text (bcat-export--with-key-concepts (bcat-export--condensed-text lead)
+                                                 (bcat-export--two-parts lead) lead))
            (second (and text (bcat-export--second-pdf lead text head target bcat-export--overview-suffix))))
       (when second
         (if bcat-export-upload
@@ -2162,11 +2192,16 @@ place of the view or the dossier, under the name and label of its lead."
          ;; with their sections in it (one per verse), set once per run;
          ;; a commentary document's goes into its verses'
          (overview-target (or (plist-get info :handout) (concat (file-name-sans-extension file) ".pdf")))
+         ;; 4.12.: with the handout in two parts the key concepts of the
+         ;; passage are its last part (`bcat-export--with-key-concepts')
          (overview-text (cond (commentary nil)
                               ((not (bcat-export--claim-condensed file)) nil)
-                              ((bcat-export--verse-with-documents-p file) (bcat-export--condensed-text file))
-                              (dossier (plist-get dossier :overview))
-                              (t (plist-get views :overview))))
+                              (t (bcat-export--with-key-concepts
+                                  (cond ((bcat-export--verse-with-documents-p file)
+                                         (bcat-export--condensed-text file))
+                                        (dossier (plist-get dossier :overview))
+                                        (t (plist-get views :overview)))
+                                  handout file))))
          ;; 4.12. (Carsten: „wenn deutsch, alles deutsch“): notice and
          ;; running head in the language of the text — „Worum es geht“
          ;; and the survey are German whatever the class reads in
