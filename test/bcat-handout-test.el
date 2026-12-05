@@ -975,8 +975,9 @@ heading.  nil without such a file, and when it has no text."
   "Carsten 3.12. (through the MSA session): the list of sigla stands at
 the end of the handout in two parts — after Part 2 and, where there are
 any, Further reading and Notes —, under the handout's word (en „Sigla“,
-de „Siglen“), without a page break of its own; the bar at the foot
-jumps to it.  A document without a list: no part, no jump."
+de „Siglen“); the bar at the foot jumps to it.  4.12., after reading
+msa-IX.64.pdf: on a page of its own (on 3.12. it ran on after what
+stood before it).  A document without a list: no part, no jump."
   (bcat-commentary-test--with-msa
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))
@@ -1013,8 +1014,8 @@ jumps to it.  A document without a list: no part, no jump."
                  sigla))
         ;; no line for the tool in it
         (should-not (string-match-p "CAT_SIGLUM\\|keeps the file" text))
-        ;; it runs on after what stands before it
-        (should-not (string-match-p "clearpage\n+\\* Sigla" text))
+        ;; on a page of its own
+        (should (string-match-p (regexp-quote "\n#+LATEX: \\clearpage\n* Sigla\n") text))
         ;; the bar: the two parts, then the list
         (should (string-match-p
                  (regexp-quote "\\hyperref[ana-u3]{Sthiramati}\\quad|\\quad \\hyperref[sigla]{Sigla}}") text))

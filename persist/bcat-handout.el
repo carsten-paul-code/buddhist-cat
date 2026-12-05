@@ -48,7 +48,7 @@
 ;;     reading and Notes: the list of sigla of the document („Sigla“,
 ;;     3.12., Runde 6), the body of the file its source names with
 ;;     #+TIBETAN_SIGLA: as the old handout prints it (`bcat-handout-sigla');
-;;     no page of its own, a jump in the bar at the foot.
+;;     on a page of its own (4.12.), a jump in the bar at the foot.
 ;;
 ;; Written from the files that exist — no request, nothing changed in
 ;; them: `bcat-handout-text'.  Templates handout.org (the frame, Part 1),

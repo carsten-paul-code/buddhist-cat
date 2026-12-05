@@ -49,13 +49,14 @@ Ganz am Schluss — nach Teil 2 und, wo es sie gibt, Further reading und
 Notes — die SIGLENLISTE des Dokuments (sigla; Carsten 3.12., Runde 6):
 der Text der Datei aus #+TIBETAN_SIGLA: der Quelle, wie ihn das alte
 Handout druckt (ohne #+-Zeilen und Kommentare; `bcat-handout-sigla').
-Keine eigene Seite; die Fußleiste endet dann mit dem Sprung „| Sigla“.
+Auf eigener Seite (Carsten 4.12.; am 3.12. lief sie nach dem Vorigen
+fort); die Fußleiste endet dann mit dem Sprung „| Sigla“.
 Ein Dokument ohne Siglendatei: kein Teil, kein Sprung.
 
 Seiten (3.12., Probe-PDF IX.64: nach jedem Block eine neue Seite, 52
 Seiten mit viel Leerraum): innerhalb einer Einheit läuft der Text fort.
 Eine neue Seite vor Teil 2 und den Teilen danach (Further reading,
-Notes; nicht vor der Siglenliste) — und vor jeder weiteren Einheit
+Notes, die Siglenliste) — und vor jeder weiteren Einheit
 eines Teils (unit-break, analysis-break; das Modul setzt die Zeile
 „#+LATEX: \clearpage“): Vers, Bhāṣya und Kommentar beginnen in Teil 1
 und in Teil 2 immer auf einer neuen Seite (Carsten 4.12., nach der
@@ -231,6 +232,7 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 {{/my-notes}}
 {{/notes-p}}
 {{#sigla}}
+#+LATEX: \clearpage
 * {{l-sigla}}
 :PROPERTIES:
 :CUSTOM_ID: sigla
