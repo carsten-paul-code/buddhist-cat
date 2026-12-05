@@ -335,6 +335,70 @@ segments — Uchen matched against the Tibetan keys of the index."
           (should tib)
           (should (string-match-p "- skandha (Skt\\. skandha; Tib\\. phung po): Die fünf Gruppen" (cdr tib))))))))
 
+;; ----------------------------------------------------------------------------
+;; 5.12.2026: the term in italics
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-zettel-link-italic-head ()
+  "Carsten 5.12.2026 („Ja, reparieren“): of the 21 key concepts of MSA
+IX.64 eight had a zettel and no link.  The fetch is asked for the term
+in *bold*; an answer sometimes writes it in italics („/darśana/: …“),
+a commentary document nearly always („/phung po/ (skandha): …“).  The
+term in italics a concept begins with — at the start, at the start of a
+line or after the end of a sentence, before its colon: the head by
+which the handout cuts its key concepts — links like one in bold:
+/[[denote:ID][term]]/.  A word in italics inside a note is a quotation
+and stays as it is; a term without zettel stays; linking again changes
+nothing."
+  (bcat-zettel-test--with-kasten
+    (let* ((text (concat "/phung po/ (skandha): the five aggregates; /kalā/ is quoted here. "
+                         "/Visarga/: the emission.\n/vimarśa/: ideation."))
+           (linked (bcat-zettel-link text)))
+      (should (equal (concat "/[[denote:20250522T150000][phung po]]/ (skandha): the five aggregates; "
+                             "/kalā/ is quoted here. /[[denote:20261016T140000][Visarga]]/: the emission.\n"
+                             "/vimarśa/: ideation.")
+                     linked))
+      (should (equal linked (bcat-zettel-link linked)))
+      (should (equal '("20250522T150000" "20261016T140000") (bcat-zettel-ids linked))))
+    ;; No head: in parentheses, or before a colon in the middle of a sentence.
+    (should (equal "The showing (/kalā/) of birth." (bcat-zettel-link "The showing (/kalā/) of birth.")))
+    (should (equal "What he calls /kalā/: a power." (bcat-zettel-link "What he calls /kalā/: a power.")))))
+
+(ert-deftest bcat-zettel-link-italic-head-anew ()
+  "The tool's link at a head in italics is decided anew like one in bold
+\(another tradition: the other zettel; no zettel any more: the bare
+term) — a link in italics inside a note is not the tool's and stays."
+  (bcat-zettel-test--with-kasten
+    (should (equal "/[[denote:20261012T123039][kula]]/: body."
+                   (bcat-zettel-link "/[[denote:20250101T000001][kula]]/: body." "tradition_saiva")))
+    (should (equal "/vimarśa/: ideation."
+                   (bcat-zettel-link "/[[denote:20250101T000001][vimarśa]]/: ideation.")))
+    (should (equal "/[[denote:20261027T135714][kalā]]/: power, as /[[denote:20250822T092830][jñāna]]/ there."
+                   (bcat-zettel-link "/kalā/: power, as /[[denote:20250822T092830][jñāna]]/ there.")))))
+
+(ert-deftest bcat-zettel-link-tradition-italic-heads ()
+  "The terms in italics the concepts begin with count for the tradition
+like those in bold — those of the sentence, and those of every sentence
+file of the text (there after the mark ⟦N⟧)."
+  (bcat-zettel-test--with-kasten
+    (let* ((ctx '((segments . (((num . 1) (concepts . "/kalā/: power."))
+                               ((num . 2) (concepts . "/visarga/: emission. /kula/: body."))))))
+           (c2 (alist-get 'concepts (cadr (alist-get 'segments (bcat-zettel-link-context ctx))))))
+      (should (equal "/[[denote:20261016T140000][visarga]]/: emission. /[[denote:20261012T123039][kula]]/: body."
+                     c2)))
+    (let* ((dir (make-temp-file "bcat-text-" t))
+           (src (expand-file-name "tantraloka-1.org" dir)))
+      (unwind-protect
+          (progn
+            (make-directory (expand-file-name "analysis" dir))
+            (with-temp-file (expand-file-name "analysis/sent-001-tantralo.org" dir)
+              (insert "* Sentence\n** Concepts\n⟦1⟧ /kalā/: power.\n\n⟦2⟧ /visarga/ (emission): the flow.\n\n"
+                      "** Translations compared\n"))
+            (let* ((ctx '((segments . (((num . 5) (concepts . "/kula/: body."))))))
+                   (c (alist-get 'concepts (car (alist-get 'segments (bcat-zettel-link-context ctx src))))))
+              (should (equal "/[[denote:20261012T123039][kula]]/: body." c))))
+        (delete-directory dir t)))))
+
 (ert-deftest bcat-zettel-key ()
   "C-c u z b writes the Belege of the sentence file at point (or of the
 sentences under the heading at point in the source)."

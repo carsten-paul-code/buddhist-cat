@@ -12,6 +12,11 @@
 ;;             to it: *[[denote:ID][kalā]]* — the Kasten's own links; RET
 ;;             leads to the Research instance.  Done where a sentence file
 ;;             is rendered (C-c u G, C-c u L), so every template has it.
+;;             Since 5.12.2026 the term in italics a concept begins with
+;;             links too („/phung po/ (skandha): …“ — what the commentary
+;;             documents write): `bcat-zettel-concept-starts' says where
+;;             a concept begins, for the linking and for the key concepts
+;;             of the handout alike.
 ;;   Belege    the passage goes into each linked zettel as a marked line
 ;;             under * Belegstellen … (Carsten: automatically, „ja,
 ;;             bitte“): the place, the word of the passage and what it
@@ -105,6 +110,62 @@ to the only zettel of that name, Kramer's epistemology."
     (or (cl-find-if-not (lambda (id) (plist-get (tibetan-zettel-highlight-entry id) :stub)) ids)
         (car ids))))
 
+(defconst bcat-zettel-concept-head
+  "\\(\\*[^*\n]+\\*\\|/[^/\n]+/\\)\\(?:[ \t]*(\\([^()\n]*\\))\\)?[ \t]*:"
+  "How a concept begins in the notes of the files: its term in bold or
+italics (the fetch's: „the term in *bold*“; a commentary document's
+/italic/), what stands in parentheses after it — its equivalent in the
+other language, or a gloss —, a colon.")
+
+(defun bcat-zettel-concept-starts (text)
+  "Where the concepts of TEXT — the concepts noted at one segment —
+begin, in order, each (BEG END TERM PAREN): `bcat-zettel-concept-head'
+from BEG to END, TERM with its markup (and its link), PAREN what stands
+in parentheses, or nil.  A concept begins at the start of TEXT, at the
+start of a line or after the end of a sentence — a word in bold or
+italics inside a note opens none.  One definition for the linking
+\(`bcat-zettel-link') and for the key concepts of the handout
+\(`bcat-handout--concept-entries')."
+  (let ((starts '()) (pos 0))
+    (while (string-match bcat-zettel-concept-head text pos)
+      (let ((beg (match-beginning 0)))
+        (if (string-match-p "\\(?:\\`\\|[.!?…;]['\"’”)]*\\|\n\\)[ \t\n]*\\'" (substring text 0 beg))
+            (progn (push (list beg (match-end 0) (match-string 1 text) (match-string 2 text)) starts)
+                   (setq pos (match-end 0)))
+          (setq pos (1+ beg)))))
+    (nreverse starts)))
+
+(defun bcat-zettel--head-term (term)
+  "The bare term of TERM, the head of a concept as
+`bcat-zettel-concept-starts' gives it, when it stands in italics —
+linked by the tool (/[[denote:ID][term]]/) or not —, else nil: a term in
+bold links wherever it stands (`bcat-zettel--bold-re'), and another
+link is someone's own."
+  (cond ((string-match "\\`/\\[\\[denote:[^]\n]+\\]\\[\\([^]\n]+\\)\\]\\]/\\'" term) (match-string 1 term))
+        ((string-match "\\`/\\([^[\n]+\\)/\\'" term) (match-string 1 term))))
+
+(defun bcat-zettel--head-terms (text)
+  "The bare terms in italics the concepts of TEXT begin with, in order."
+  (delq nil (mapcar (lambda (start) (bcat-zettel--head-term (nth 2 start)))
+                    (bcat-zettel-concept-starts text))))
+
+(defun bcat-zettel--link-heads (text &optional tradition)
+  "TEXT with the term in italics each of its concepts begins with linked
+to its zettel: /[[denote:ID][term]]/ — decided anew where the tool
+linked it before, the bare term where it has no zettel.  A word in
+italics inside a note is a quotation, and a link there someone's own:
+both stay."
+  (let ((out '()) (pos 0))
+    (pcase-dolist (`(,beg ,_end ,term ,_paren) (bcat-zettel-concept-starts text))
+      (let ((bare (bcat-zettel--head-term term)))
+        (when bare
+          (let ((id (bcat-zettel--id-for bare tradition)))
+            (push (substring text pos beg) out)
+            (push (if id (format "/[[denote:%s][%s]]/" id bare) (concat "/" bare "/")) out)
+            (setq pos (+ beg (length term)))))))
+    (push (substring text pos) out)
+    (apply #'concat (nreverse out))))
+
 (defconst bcat-zettel--bold-re
   "\\(^\\|[[:space:](\"'„“‚/]\\)\\*\\([^*\n[]+?\\)\\*\\([[:space:].,;:!?)\"'“”‘’—–-]\\|$\\)"
   "A term in bold (org emphasis) not yet linked.")
@@ -122,15 +183,24 @@ to the only zettel of that name, Kramer's epistemology."
       (setq start (match-beginning 3)))
     (nreverse out)))
 
+(defun bcat-zettel--note-terms (text)
+  "The terms of TEXT, concepts as noted, that link: those in bold
+wherever they stand and those in italics that begin a concept — what
+decides the tradition (`bcat-zettel--tradition')."
+  (append (bcat-zettel--bold-terms (bcat-zettel--unlink text))
+          (bcat-zettel--head-terms text)))
+
 (defun bcat-zettel-link (text &optional tradition)
   "TEXT with every term in bold that has a zettel linked to it:
-*[[denote:ID][term]]* — with TRADITION only to zettels of it
-\(`bcat-zettel--id-for').  The tool's links are decided anew (a term
-linked before is unlinked first), so linking again changes nothing.
-Unchanged without index or when `bcat-zettel-link-concepts' is nil."
+*[[denote:ID][term]]* — and the term in italics a concept begins with
+\(`bcat-zettel--link-heads', 5.12.2026: /[[denote:ID][term]]/) —, with
+TRADITION only to zettels of it (`bcat-zettel--id-for').  The tool's
+links are decided anew (a term linked before is unlinked first), so
+linking again changes nothing.  Unchanged without index or when
+`bcat-zettel-link-concepts' is nil."
   (if (not (and bcat-zettel-link-concepts (stringp text) (bcat-zettel--index-p)))
       text
-    (let ((text (bcat-zettel--unlink text)) (start 0) (out '()))
+    (let ((text (bcat-zettel--link-heads (bcat-zettel--unlink text) tradition)) (start 0) (out '()))
       (while (string-match bcat-zettel--bold-re text start)
         ;; the positions first: the lookup matches strings of its own
         (let* ((lead (match-end 1))
@@ -152,9 +222,10 @@ Unchanged without index or when `bcat-zettel-link-concepts' is nil."
     (nreverse ids)))
 
 (defun bcat-zettel--text-terms (source-file)
-  "The terms in bold of the concept notes of every sentence file of
-SOURCE-FILE's text (its analysis/ folder) — what decides the text's
-tradition."
+  "The terms (`bcat-zettel--note-terms') of the concept notes of every
+sentence file of SOURCE-FILE's text (its analysis/ folder) — what
+decides the text's tradition.  The mark ⟦N⟧ of a segment is none of its
+note: a term in italics after it begins the concept."
   (let ((folder (and source-file (expand-file-name "analysis" (file-name-directory source-file)))))
     (when (and folder (file-directory-p folder))
       (apply #'append
@@ -165,8 +236,9 @@ tradition."
                          (when (re-search-forward "^\\*\\* Concepts[ \t]*\n" nil t)
                            (let* ((beg (point))
                                   (end (if (re-search-forward "^\\*" nil t) (match-beginning 0) (point-max))))
-                             (bcat-zettel--bold-terms
-                              (bcat-zettel--unlink (buffer-substring-no-properties beg end)))))))
+                             (bcat-zettel--note-terms
+                              (replace-regexp-in-string "^⟦[0-9]+⟧[ \t]*" ""
+                                                        (buffer-substring-no-properties beg end)))))))
                      (directory-files folder t "\\`sent-[0-9].*\\.org\\'"))))))
 
 (defun bcat-zettel-link-context (context &optional source-file)
@@ -181,8 +253,7 @@ with only *bhava* had no majority of its own)."
                                     (mapcar (lambda (s) (alist-get 'concepts s))
                                             (alist-get 'segments context))))
            (tradition (bcat-zettel--tradition
-                       (append (apply #'append (mapcar (lambda (c) (bcat-zettel--bold-terms (bcat-zettel--unlink c)))
-                                                       notes))
+                       (append (apply #'append (mapcar #'bcat-zettel--note-terms notes))
                                (bcat-zettel--text-terms source-file)))))
       (cons (cons 'segments
                   (mapcar (lambda (s)

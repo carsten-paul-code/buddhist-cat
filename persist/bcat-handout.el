@@ -81,6 +81,7 @@
 (require 'bcat-sentence)
 (require 'bcat-template)
 (require 'bcat-dossier)
+(require 'bcat-zettel)
 
 (declare-function bcat-relayout-file-context "bcat-relayout" (file))
 (declare-function bcat-relayout--comparison-parts "bcat-relayout" (comparison))
@@ -497,13 +498,6 @@ segment, not among the translations compared; only for a sentence with
 ;; The key concepts of a passage
 ;; ----------------------------------------------------------------------------
 
-(defconst bcat-handout--concept-head
-  "\\(\\*[^*\n]+\\*\\|/[^/\n]+/\\)\\(?:[ \t]*(\\([^()\n]*\\))\\)?[ \t]*:"
-  "How a concept begins in the notes of the files: its term in bold or
-italics (the fetch's: „the term in *bold*“; a commentary document's
-/italic/), what stands in parentheses after it — its equivalent in the
-other language, or a gloss —, a colon.")
-
 (defun bcat-handout--concept-plain (text)
   "TEXT, a term, as two terms are compared: a link as its label, no
 markup, lower case, its blanks as one."
@@ -533,19 +527,14 @@ not one either."
   "TEXT, the concepts noted at one segment, as its entries — a paragraph
 may have several („/rdo rje gdan/ (vajrāsana): … /bdud/ (Māra): …“) —,
 each (:term TERM :paren PAREN :rest REST :keys NAMES): an entry begins
-with `bcat-handout--concept-head' at the start, at the start of a line
-or after the end of a sentence — a word in bold inside a note opens
-none.  What names no term is an entry of its own (:text; its key the
+where `bcat-zettel-concept-starts' says a concept begins — the term in
+bold or italics, at the start, at the start of a line or after the end
+of a sentence; a word in bold inside a note opens none (5.12.2026: one
+definition with the linking to the zettels, which goes by the same
+heads).  What names no term is an entry of its own (:text; its key the
 text)."
-  (let ((text (string-trim (or text ""))) (starts '()) (pos 0))
-    (while (string-match bcat-handout--concept-head text pos)
-      (let ((beg (match-beginning 0)))
-        (if (or (= beg 0)
-                (string-match-p "\\(?:[.!?…;]['\"’”)]*\\|\n\\)[ \t\n]*\\'" (substring text 0 beg)))
-            (progn (push (list beg (match-end 0) (match-string 1 text) (match-string 2 text)) starts)
-                   (setq pos (match-end 0)))
-          (setq pos (1+ beg)))))
-    (setq starts (nreverse starts))
+  (let* ((text (string-trim (or text "")))
+         (starts (bcat-zettel-concept-starts text)))
     (let ((out '())
           (lead (string-trim (substring text 0 (if starts (car (car starts)) (length text))))))
       (unless (string-empty-p lead)
