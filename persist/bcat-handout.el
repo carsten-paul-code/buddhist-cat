@@ -1373,8 +1373,8 @@ nil when LEAD is no sentence file of a template."
                           (bcat-dossier--siglum (bcat-sentence-parallel-source source))))
              (bh-file (plist-get files :bhasya))
              ;; 4.12.: a sentence file of the bhāṣya goes before the
-             ;; block below the verse (MSA with #+CAT_BHASYA: pair, once
-             ;; the pair is there; AS has no such block)
+             ;; block below the verse (MSA: the bhāṣya as a sentence
+             ;; pair, once it is there; AS has no such block)
              (shared (bcat-handout--share-references
                       first
                       (or (and bh-file

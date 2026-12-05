@@ -141,6 +141,19 @@ reference for verse IX.16.  No dictionary (nil rows)."
            (kill-buffer b)))
        (delete-directory dir t))))
 
+(defun bcat-commentary-test--bhasya-with-verse (src)
+  "Write #+CAT_BHASYA: with-verse into the head of the Sanskrit source
+SRC: the bhāṣya of a verse stays in the verse's file, a block below the
+verse — the reading of 30.10.2026 („als zusätzliche Section (unten) mit
+Text und hint“), and with it the bhāṣya as a commentary document of
+22.11.  A source has to ask for it since Carsten's word of 4.12. on the
+sentence pair of its own: „der Schalter sollte an sich default an sein“
+\(`bcat-sentence-bhasya-pair-p')."
+  (let ((text (bcat-sentence-test--text-of src)))
+    (with-temp-file src
+      (insert (replace-regexp-in-string "^#\\+SOURCE_LANG: sa\n"
+                                        "#+SOURCE_LANG: sa\n#+CAT_BHASYA: with-verse\n" text t t)))))
+
 ;; ----------------------------------------------------------------------------
 ;; The verse: Sanskrit and Tibetan by :VERSE:, the bhāṣya below
 ;; ----------------------------------------------------------------------------
@@ -202,6 +215,7 @@ the file's own — else every landing appends it once more."
 batch) gives the verse file of its Section — and never overwrites one
 that exists."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (let ((verse-file (tibetan-sentence--filepath 36 folder src)))
       (should (file-equal-p verse-file (bcat-sentence-ensure-file 37 src)))
       (should (file-exists-p verse-file))
@@ -321,6 +335,7 @@ Tibetan request of a verse pair gets the Tibetan bhāṣya and answers
 of the Sanskrit.  A Tibetan answer without one: the Sanskrit one, as
 before (`bcat-verse-bhasya-translation')."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (let ((sa (replace-regexp-in-string
                "\"bhasya_hint\": "
                "\"bhasya_translation\": \"Now the fifth verse: by this fifth one …\", \"bhasya_hint\": "
@@ -452,6 +467,7 @@ no heading, no line."
   (let ((verse "The Sanskrit speaks of the image (/bimba/) of the Buddha, the Tibetan of his body (/sku/).")
         (bhasya "The Tibetan bhāṣya leaves out /pañcamena/."))
     (bcat-commentary-test--with-msa
+      (bcat-commentary-test--bhasya-with-verse src)
       (let ((bo (replace-regexp-in-string
                  "\"rendering\": "
                  (format "\"substantive_difference\": \"%s\", \"bhasya_difference\": \"%s\", \"rendering\": "
@@ -488,6 +504,7 @@ no heading, no line."
               (should (equal bhasya (alist-get 'bhasya-difference ctx))))))))
     ;; an answer without them
     (bcat-commentary-test--with-msa
+      (bcat-commentary-test--bhasya-with-verse src)
       (bcat-sentence-test--with-stubs
           (lambda (kind)
             (cond ((equal kind "bcat-tibetan") bcat-commentary-test--verse-answer-bo)
@@ -592,6 +609,7 @@ SANSKRIT sentence number — prepared as sentence 36 of the Tibetan source
 looked up for sentence 36.  In the MSA the numbers differ: the Tibetan
 verse IX.16 is sentence 64, and only its file exists."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--verse-answers
       (bcat-sentence-test--fetch-n src 36))
     (should (equal (list (file-name-nondirectory (tibetan-sentence--filepath 64 tfolder tsrc)))
@@ -770,6 +788,7 @@ all of it is there (5.11.: „doppelten Upload weg“) — IX.16 too, whose
 commentary came with IX.15 —, and each of his documents once, when it
 lands (22.11.: files of their own)."
   (bcat-commentary-test--with-phywa
+    (bcat-commentary-test--bhasya-with-verse src)
     (let ((exports '())
           (intro (expand-file-name "comm-IX.15-17-Einleitung-phywa.org" pfolder))
           (pair (expand-file-name "comm-IX.15-16-sgyu-ma-i-mtshan-nyid-phywa.org" pfolder))
@@ -803,7 +822,9 @@ lands (22.11.: files of their own)."
 (defmacro bcat-commentary-test--with-bhasya (&rest body)
   "As `bcat-commentary-test--with-msa', the Sanskrit source naming two
 commentaries: its own Tibetan parallel — the bhāṣya there is to be
-analysed — and Sthiramati."
+analysed — and Sthiramati; the bhāṣya stays with the verse
+\(`bcat-commentary-test--bhasya-with-verse'), else it were a sentence
+pair of its own and no document."
   (declare (indent 0))
   `(bcat-commentary-test--with-msa
      (with-temp-file src
@@ -811,6 +832,7 @@ analysed — and Sthiramati."
                 "^#\\+CAT_COMMENTARY: \\.\\./Sthiramati/savbh-cat\\.org$"
                 "#+CAT_COMMENTARY: ../Tibetisch/mdo-cat.org\n#+CAT_COMMENTARY: ../Sthiramati/savbh-cat.org"
                 bcat-commentary-test--sanskrit t)))
+     (bcat-commentary-test--bhasya-with-verse src)
      ,@body))
 
 (defun bcat-commentary-test--bhasya-answer (kind file)
@@ -1239,6 +1261,7 @@ the full analysis, Claude's lemmata (630 too), the running translation;
 the verse files link the lemma sentences; both documents go to the
 reMarkable (the hook runs for the verse file and the commentary)."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36)
       (should (equal 1 (cl-count "bcat-commentary-1" kinds :test #'equal)))
@@ -1373,6 +1396,7 @@ commentary run took a DharmaMitra request per Sthiramati sentence (IX.60:
 per part — the whole part's Tibetan — and Claude splits it onto the
 segments (references per segment)."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (let ((dm-texts '()))
       (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
         (cl-letf (((symbol-function 'tibetan-dharmamitra-api-chat-translate)
@@ -1409,6 +1433,7 @@ not analysed makes the pair `full' (the Tibetan request needs the
 Sanskrit answer).  A filled analysis is renewed on request only
 \(C-u C-c u G)."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))
     (let ((file (tibetan-sentence--filepath 36 folder src))
@@ -1453,6 +1478,7 @@ all have."
 C-c u G does only what is missing.  From Sthiramati's source it goes to
 the verses his Section covers (IX.16 and IX.17)."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))
     (delete-file (expand-file-name "comm-IX.16-savbh.org" cfolder))
@@ -1488,6 +1514,7 @@ Verses“).  A part without answer counts like an unreadable one: the run
 is gone, the status says to fetch again, the verse waits no longer, and
 the next C-c u G asks for the commentary again."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
           (verse (tibetan-sentence--filepath 36 folder src)))
       (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
@@ -1638,6 +1665,7 @@ stays as it is, on a yes ONE request for the commentary, and the
 document stands in the sentences of the source.  The status line of the
 document says why it was fetched."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))
     (bcat-commentary-test--join csrc 259)

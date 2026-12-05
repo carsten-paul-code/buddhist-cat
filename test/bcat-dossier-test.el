@@ -353,6 +353,7 @@ analysis stays.  A bhāṣya not analysed (no document) reads as before."
       (should (bcat-dossier-test--links-resolve text))))
   ;; not analysed: the layer as it was
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))
     (let ((layer (nth 1 (alist-get 'layers (bcat-dossier-context (tibetan-sentence--filepath 36 folder src) t)))))
@@ -610,6 +611,7 @@ commentary waits only while a request of the verse is in flight; then
 the verse's landing exports.  (22.11.: this is about the verse's
 dossier; the commentary document itself is exported whenever it lands.)"
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (let ((exports '())
           (verse (tibetan-sentence--filepath 36 folder src))
           (doc (expand-file-name "comm-IX.16-savbh.org" cfolder))

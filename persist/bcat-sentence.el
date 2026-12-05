@@ -146,8 +146,8 @@ resolved relative to it: the Tibetan translation of a Sanskrit source
 :section-label …) — read again only when FILE changed: the MSA
 commentary has 1009 sentences, asked for again and again per verse."
   (let* ((key (file-truename file))
-         ;; … or when the switch of its pair changed (#+CAT_BHASYA: pair
-         ;; may stand in the other source)
+         ;; … or when its pair changed how it reads the bhāṣya
+         ;; (#+CAT_BHASYA: with-verse may stand in the other source)
          (state (cons (file-attribute-modification-time (file-attributes key))
                       (bcat-sentence-bhasya-pair-p file)))
          (hit (gethash key bcat-sentence--sentence-cache)))
@@ -164,15 +164,19 @@ commentary has 1009 sentences, asked for again and again per verse."
 (defun bcat-sentence-bhasya-pair-p (source-file)
   "Non-nil when the bhāṣya of a verse of SOURCE-FILE is a sentence pair
 of its own (Carsten 4.12., on MSA IX.64 — „warum hat … das Bhasya keinen
-Sanskrit/Tibetisch Vergleich?“, his choice: „Eigenes Satzpaar“):
-#+CAT_BHASYA: pair in its head, or in the head of its #+CAT_PARALLEL
-source — one switch for the two sources of a pair.  Without it the
-bhāṣya stands below the verse, in the verse's file
-\(`bcat-sentence--verse-mode-p')."
-  (and source-file
-       (or (equal "pair" (bcat-sentence--header-value source-file "CAT_BHASYA"))
-           (equal "pair" (bcat-sentence--header-value
-                          (bcat-sentence-parallel-source source-file) "CAT_BHASYA")))))
+Sanskrit/Tibetisch Vergleich?“, his choice: „Eigenes Satzpaar“): in the
+two sources of a pair (#+CAT_PARALLEL) — the default, his word as the
+first pair was fetched: „der Schalter sollte an sich default an sein“.
+A pair that keeps the bhāṣya below the verse, in the verse's file
+\(`bcat-sentence--verse-mode-p'), says so: #+CAT_BHASYA: with-verse in
+the head of one of its sources — one line for the two.  A source without
+a parallel it can read has no pair."
+  (let ((other (and source-file (bcat-sentence-parallel-source source-file))))
+    (and other
+         (file-readable-p other)
+         (not (equal "with-verse" (bcat-sentence--header-value source-file "CAT_BHASYA")))
+         (not (equal "with-verse" (bcat-sentence--header-value other "CAT_BHASYA")))
+         t)))
 
 (defun bcat-sentence--fold-bhasya (sentences)
   "SENTENCES with the bhāṣya of each verse as ONE sentence

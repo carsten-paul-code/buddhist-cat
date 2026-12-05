@@ -9,9 +9,13 @@
 ;; Sanskrit with its full analysis, the Tibetan beside it, the
 ;; differences at the segments.
 ;;
-;; Behind a switch in the head of the source, #+CAT_BHASYA: pair (of the
-;; Sanskrit source or of its #+CAT_PARALLEL): without it everything stays
-;; as it is (the whole of bcat-commentary-test guards that).
+;; The default for the two sources of a pair (Carsten 4.12., as the first
+;; pair was fetched: „der Schalter sollte an sich default an sein“).  A
+;; source that keeps the bhāṣya with the verse says so in its head,
+;; #+CAT_BHASYA: with-verse (it or its #+CAT_PARALLEL) — then everything
+;; is as before 4.12.; the tests of bcat-commentary-test that read the
+;; bhāṣya below the verse or as a commentary document guard that
+;; (`bcat-commentary-test--bhasya-with-verse').
 ;;
 ;; The sources of the pair share Sections and verses, not the sentences
 ;; of the bhāṣya (MSA IX.64: one Sanskrit sentence, two Tibetan ones) —
@@ -63,15 +67,17 @@ file of sentence 35, else the fixture's (verse, commentary)."
       (if (equal kind "bcat-tibetan") bcat-bhasya-pair-test--answer-bo bcat-bhasya-pair-test--answer-sa)
     (bcat-commentary-test--answers kind)))
 
-(defun bcat-bhasya-pair-test--switch-on (src)
-  "Write #+CAT_BHASYA: pair into the head of SRC."
+(defun bcat-bhasya-pair-test--default (src)
+  "Take #+CAT_BHASYA: with-verse out of the head of SRC again
+\(`bcat-commentary-test--bhasya-with-verse'): a source that says nothing
+— the bhāṣya of a verse is a sentence pair."
   (let ((text (bcat-sentence-test--text-of src)))
     (with-temp-file src
-      (insert (replace-regexp-in-string "^#\\+SOURCE_LANG: sa\n" "#+SOURCE_LANG: sa\n#+CAT_BHASYA: pair\n"
-                                        text t t)))))
+      (insert (replace-regexp-in-string "^#\\+CAT_BHASYA: with-verse\n" "" text t t)))))
 
 (defmacro bcat-bhasya-pair-test--with-fetch (&rest body)
-  "Run BODY in the MSA fixture with the switch on and every request
+  "Run BODY in the MSA fixture — a pair that says nothing of its bhāṣya:
+a sentence pair of its own — with every request
 answered at once by the file it is for
 \(`bcat-bhasya-pair-test--answer').  Binds, beside the fixture's and
 those of `bcat-sentence-test--with-stubs', REQUESTS — ((KIND . FILE) …)
@@ -79,7 +85,6 @@ in the order sent — and EXPORTS, the files a C-c u H would have set
 after each landing (`bcat-dossier-export-files'), in their order."
   (declare (indent 0))
   `(bcat-commentary-test--with-msa
-     (bcat-bhasya-pair-test--switch-on src)
      (bcat-sentence-test--with-stubs #'ignore
        (let ((requests '()) (exports '()))
          (add-hook 'bcat-sentence-after-fetch-functions
@@ -103,19 +108,17 @@ after each landing (`bcat-dossier-export-files'), in their order."
 ;; ----------------------------------------------------------------------------
 
 (ert-deftest bcat-bhasya-pair-one-sentence-per-section ()
-  "With #+CAT_BHASYA: pair the sentences of a verse's Section that are
+  "In the sources of a pair the sentences of a verse's Section that are
 not the verse are ONE sentence — the introduction before the verse (35)
 and the bhāṣya after it (37) under the number of the first, their
 segments in their order.  It goes with the bhāṣya of the same Section in
 the other language (65), as the verse goes with the verse; each of its
-sentences is held by its file, the verse by its own.  The switch of the
-Sanskrit source counts for the Tibetan one of its pair.  Without the
-switch: every sentence for itself, the bhāṣya in the file of the verse."
+sentences is held by its file, the verse by its own.  That is the
+default (4.12.: „der Schalter sollte an sich default an sein“) — no line
+in the head asks for it.  With #+CAT_BHASYA: with-verse in the head of
+the Sanskrit source — it counts for the Tibetan one of its pair —: every
+sentence for itself, the bhāṣya in the file of the verse."
   (bcat-commentary-test--with-msa
-    (should (equal '(34 35 36 37 38) (bcat-bhasya-pair-test--nums src)))
-    (should (eql 36 (plist-get (bcat-sentence-owner 37 src) :sent-num)))
-    (should-not (plist-get (bcat-sentence--parallel-sentence 35 src) :sent-num))
-    (bcat-bhasya-pair-test--switch-on src)
     (should (equal '(34 35 36 38) (bcat-bhasya-pair-test--nums src)))
     (should (equal '(91 94) (mapcar #'car (plist-get (bcat-sentence--sentence 35 src) :segs))))
     (should-not (bcat-sentence--sentence 37 src))
@@ -128,7 +131,17 @@ switch: every sentence for itself, the bhāṣya in the file of the verse."
     (should (eql 64 (plist-get (bcat-sentence--parallel-sentence 36 src) :sent-num)))
     (should (eql 36 (plist-get (bcat-sentence--parallel-sentence 64 tsrc) :sent-num)))
     ;; a verse without bhāṣya: nothing beside it
-    (should (equal '(62 64 65 66) (bcat-bhasya-pair-test--nums tsrc)))))
+    (should (equal '(62 64 65 66) (bcat-bhasya-pair-test--nums tsrc)))
+    (should (plist-get (bcat-sentence--sentence 65 tsrc) :bhasya))
+    ;; the source asks for the bhāṣya with the verse: as before 4.12.
+    (bcat-commentary-test--bhasya-with-verse src)
+    (should (equal '(34 35 36 37 38) (bcat-bhasya-pair-test--nums src)))
+    (should (eql 36 (plist-get (bcat-sentence-owner 37 src) :sent-num)))
+    (should-not (plist-get (bcat-sentence--parallel-sentence 35 src) :sent-num))
+    (should-not (plist-get (bcat-sentence--sentence 65 tsrc) :bhasya))
+    ;; … and no longer: the pair again
+    (bcat-bhasya-pair-test--default src)
+    (should (equal '(34 35 36 38) (bcat-bhasya-pair-test--nums src)))))
 
 (ert-deftest bcat-bhasya-pair-file ()
   "The bhāṣya has a sentence file of its own, a bilingual one like the
@@ -138,7 +151,6 @@ verse's: C-c u A on any of its sentences (37) gives the file of sentence
 is the bhāṣya).  The Tibetan file of the pair likewise.  The file of the
 verse is as before, the bhāṣya below it."
   (bcat-commentary-test--with-msa
-    (bcat-bhasya-pair-test--switch-on src)
     (let* ((file (bcat-sentence-ensure-file 37 src))
            (own (tibetan-sentence--filepath 35 folder src))
            (partner (tibetan-sentence--filepath 65 tfolder tsrc)))
@@ -330,7 +342,7 @@ at that landing and again after the opinion — two uploads.)  With the
 bhāṣya as a sentence pair and without."
   (dolist (pair '(nil t))
     (bcat-commentary-test--with-msa
-      (when pair (bcat-bhasya-pair-test--switch-on src))
+      (unless pair (bcat-commentary-test--bhasya-with-verse src))
       (let ((verse (tibetan-sentence--filepath 36 folder src))
             (exports '()))
         (bcat-sentence-test--with-stubs #'ignore
@@ -395,9 +407,10 @@ analysis, which stays."
   "Until the bhāṣya pair is there the unit „Bhāṣya“ is what the verse
 file has: the text with its translation and the hint."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
       (bcat-sentence-test--fetch-n src 36))
-    (bcat-bhasya-pair-test--switch-on src)
+    (bcat-bhasya-pair-test--default src)
     (let* ((text (plist-get (bcat-handout-text (tibetan-sentence--filepath 36 folder src)) :text))
            (analysis (bcat-bhasya-pair-test--unit text "Philological analysis" "Bhāṣya")))
       (should (string-match-p "atha pañcamaḥ ślokaḥ"
@@ -410,6 +423,7 @@ file has: the text with its translation and the hint."
 sentence of the bhāṣya, or a fetch that failed): its empty analysis does
 not take the place of what the verse file has."
   (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
     (bcat-sentence-test--with-stubs
         (lambda (kind)
           (if (equal kind "bcat-analysis")
@@ -418,7 +432,7 @@ not take the place of what the verse file has."
                bcat-commentary-test--verse-answer-sa t t)
             (bcat-commentary-test--answers kind)))
       (bcat-sentence-test--fetch-n src 36))
-    (bcat-bhasya-pair-test--switch-on src)
+    (bcat-bhasya-pair-test--default src)
     (bcat-sentence-ensure-file 37 src)
     (bcat-sentence-ensure-file 65 tsrc)
     (should (file-exists-p (tibetan-sentence--filepath 35 folder src)))
@@ -449,7 +463,6 @@ is analysed in its own files — C-c u G does not fetch the document too
 \(the same text twice else); the commentator's is fetched as before."
   (bcat-bhasya-pair-test--with-fetch
     (bcat-bhasya-pair-test--name-bhasya src)
-    (bcat-bhasya-pair-test--switch-on src)
     (should (equal (list tsrc csrc) (bcat-commentary-sources src)))
     (bcat-sentence-test--fetch-n src 36)
     (should (= 5 (length requests)))
@@ -457,8 +470,9 @@ is analysed in its own files — C-c u G does not fetch the document too
     (should-not (file-exists-p (bcat-commentary-file "Section IX.16" tsrc)))))
 
 (ert-deftest bcat-bhasya-pair-keeps-the-bhasya-document ()
-  "A document of the Tibetan bhāṣya that is there (fetched before the
-switch) stays: nothing deletes it, and it is the handout's bhāṣya
+  "A document of the Tibetan bhāṣya that is there (MSA IX.64, XI.15–20:
+fetched while the bhāṣya was a commentary document) stays: nothing
+deletes it, and it is the handout's bhāṣya
 \(`bhasya-docs') until the pair is analysed — then the pair is."
   (bcat-bhasya-pair-test--with-fetch
     (bcat-bhasya-pair-test--name-bhasya src)
@@ -467,7 +481,6 @@ switch) stays: nothing deletes it, and it is the handout's bhāṣya
       (make-directory (file-name-directory doc) t)
       (bcat-commentary-ensure-file 65 tsrc)
       (should (file-exists-p doc))
-      (bcat-bhasya-pair-test--switch-on src)
       (should (equal (list doc) (alist-get 'bhasya-docs (bcat-dossier-context verse t))))
       (bcat-sentence-test--fetch-n src 36)
       (should (file-exists-p doc))
