@@ -508,6 +508,89 @@ into a zettel — as before; whether one should is Carsten's decision
         (should (equal skandha (bcat-zettel-test--read (expand-file-name "20250522T150000--skandha.org" kasten))))
         (should (equal visarga (bcat-zettel-test--read (expand-file-name "20261016T140000--visarga.org" kasten))))))))
 
+;; ----------------------------------------------------------------------------
+;; 5.12.2026: the equivalent in parentheses
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-zettel-link-head-by-equivalent ()
+  "Carsten 5.12.2026 („Ja, einbauen“): the eighth of the key concepts of
+MSA IX.64 that had a zettel and no link —
+„/rdzogs par longs spyod pa'i sku/ (sāṃbhogikakāya): …“ — has it under
+the name in the parentheses; in the course folders 33 heads stand so
+\(MSA 23, Tibetisch V 6, AS 4).  A term at the head of a concept that
+has no zettel of its own links to the zettel of its equivalent in
+parentheses — the first that has one; what counts as an equivalent is
+what the key concepts of the handout are merged by
+\(`bcat-zettel-concept-equivalents': no gloss in quotation marks, no
+remark).  The link stands at the term, in its emphasis, the parentheses
+as they are; a term with a zettel of its own keeps it; a term in the
+middle of a note links by its own name only."
+  (bcat-zettel-test--with-kasten
+    (let* ((text (concat "/'byin pa/ (visarga): the emission. *cha* (Skt. aṃśa / kalā): a part.\n"
+                         "/kalā/ (visarga): its own. /'byin pa/ ('visarga'): a gloss. "
+                         "/'byin pa/ (as in /visarga/): a remark."))
+           (linked (bcat-zettel-link text)))
+      (should (equal (concat "/[[denote:20261016T140000]['byin pa]]/ (visarga): the emission. "
+                             "*[[denote:20261027T135714][cha]]* (Skt. aṃśa / kalā): a part.\n"
+                             "/[[denote:20261027T135714][kalā]]/ (visarga): its own. "
+                             "/'byin pa/ ('visarga'): a gloss. "
+                             "/'byin pa/ (as in /visarga/): a remark.")
+                     linked))
+      (should (equal linked (bcat-zettel-link linked)))
+      (should (equal '("20261016T140000" "20261027T135714") (bcat-zettel-ids linked))))
+    ;; No head: the term stands in the note.
+    (should (equal "He calls it /'byin pa/ (visarga): the flow."
+                   (bcat-zettel-link "He calls it /'byin pa/ (visarga): the flow.")))
+    (should (equal "The flow. Then *'byin pa* (visarga) sets in."
+                   (bcat-zettel-link "The flow. Then *'byin pa* (visarga) sets in.")))
+    ;; Of two zettels of the equivalent the tradition's, as for a term.
+    (should (equal "/[[denote:20250101T000001][rigs]]/ (kula): family."
+                   (bcat-zettel-link "/rigs/ (kula): family.")))
+    (should (equal "*[[denote:20261012T123039][rigs]]* (kula): family."
+                   (bcat-zettel-link "*rigs* (kula): family." "tradition_saiva")))))
+
+(ert-deftest bcat-zettel-link-equivalent-leaves-tradition ()
+  "The equivalent a head links by does not decide the tradition — the
+rule adds links and changes none (5.12.2026: counted, the two Śaiva
+equivalents turned the Sthiramati document of IX.63 Yogācāra-like and
+/dga' ldan/, whose zettel has no tradition, lost its link); the
+tradition the terms decide by their own names holds for the equivalent."
+  (bcat-zettel-test--with-kasten
+    (let* ((ctx '((segments . (((num . 1) (concepts . "/phung po/: the aggregates."))
+                               ((num . 2) (concepts . "/'byin pa/ (visarga): emission. /cha/ (kalā): a part."))))))
+           (segments (alist-get 'segments (bcat-zettel-link-context ctx))))
+      (should (equal "/[[denote:20250522T150000][phung po]]/: the aggregates."
+                     (alist-get 'concepts (car segments))))
+      (should (equal (concat "/[[denote:20261016T140000]['byin pa]]/ (visarga): emission. "
+                             "/[[denote:20261027T135714][cha]]/ (kalā): a part.")
+                     (alist-get 'concepts (cadr segments)))))
+    (let* ((ctx '((segments . (((num . 1) (concepts . "*kalā*: a part. *visarga*: emission. /rigs/ (kula): family."))))))
+           (c1 (alist-get 'concepts (car (alist-get 'segments (bcat-zettel-link-context ctx))))))
+      (should (equal (concat "*[[denote:20261027T135714][kalā]]*: a part. *[[denote:20261016T140000][visarga]]*: emission. "
+                             "/[[denote:20261012T123039][rigs]]/ (kula): family.")
+                     c1)))))
+
+(ert-deftest bcat-zettel-belege-by-equivalent ()
+  "The Beleg of a term that links by its equivalent goes into that
+zettel with the word of the passage — why the link stands at the term
+and not in the parentheses."
+  (bcat-zettel-test--with-kasten
+    (let* ((dir (make-temp-file "bcat-sent-" t))
+           (file (bcat-zettel-test--sentence dir))
+           (visarga (expand-file-name "20261016T140000--visarga.org" kasten))
+           (ctx (bcat-zettel-link-context
+                 '((segments . (((num . 7)
+                                 (gloss-table . "| byin-pa-chen-po | 'gyur |\n| the great emission | becomes |")
+                                 (concepts . "/byin pa/ (visarga): the emission.")))))))
+           (link (format "(CAT: [[file:%s::*Concepts][Satz 1]])" (abbreviate-file-name file))))
+      (unwind-protect
+          (progn
+            (bcat-zettel-write-belege file ctx "TĀ 1.1" "Satz 1")
+            (should (string-match-p
+                     (regexp-quote (concat "- TĀ 1.1 ⟦7⟧: /byin-pa-chen-po/ — the great emission " link))
+                     (bcat-zettel-test--read visarga))))
+        (delete-directory dir t)))))
+
 (ert-deftest bcat-zettel-key ()
   "C-c u z b writes the Belege of the sentence file at point (or of the
 sentences under the heading at point in the source)."

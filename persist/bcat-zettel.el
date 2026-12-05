@@ -16,7 +16,10 @@
 ;;             links too („/phung po/ (skandha): …“ — what the commentary
 ;;             documents write): `bcat-zettel-concept-starts' says where
 ;;             a concept begins, for the linking and for the key concepts
-;;             of the handout alike.
+;;             of the handout alike.  A term at the head that has no
+;;             zettel of its own links to the zettel of its equivalent in
+;;             parentheses („/rdzogs par longs spyod pa'i sku/
+;;             (sāṃbhogikakāya): …“).
 ;;   Belege    the passage goes into each linked zettel as a marked line
 ;;             under * Belegstellen … (Carsten: automatically, „ja,
 ;;             bitte“): the place, the word of the passage and what it
@@ -135,33 +138,76 @@ italics inside a note opens none.  One definition for the linking
           (setq pos (1+ beg)))))
     (nreverse starts)))
 
+(defun bcat-zettel-concept-plain (text)
+  "TEXT, a term, as two terms are compared: a link as its label, no
+markup, lower case, its blanks as one."
+  (let* ((text (replace-regexp-in-string "\\[\\[[^]\n]*\\]\\[\\([^]\n]*\\)\\]\\]" "\\1" text t))
+         (text (replace-regexp-in-string "\\`[*/]\\|[*/]\\'" "" (string-trim text) t t)))
+    (downcase (string-join (split-string text) " "))))
+
+(defun bcat-zettel-concept-equivalents (paren)
+  "The names PAREN, what stands in parentheses after a term, gives its
+concept: the equivalents in the other language („nirmāṇakāya“, „vimukti
+/ mokṣa“), each as `bcat-zettel-concept-plain' — none for a gloss in
+quotation marks ('emanation body'): two terms glossed alike are not one
+concept; and none for a remark („as in /mahāmāya/“ — what still has
+markup inside is no name): two concepts with the same turn of phrase are
+not one either."
+  (let ((paren (and paren (string-trim paren))))
+    (unless (or (null paren) (string-empty-p paren)
+                (and (string-match-p "\\`['\"‘’“”„«]" paren) (string-match-p "['\"‘’“”»]\\'" paren)))
+      (cl-remove-if
+       (lambda (name) (or (string-empty-p name) (string-match-p "[*/]" name)))
+       (mapcar (lambda (name)
+                 (bcat-zettel-concept-plain
+                  (replace-regexp-in-string "\\`\\(?:Skt\\|Tib\\|Sanskrit\\|Tibetan\\)\\.?:?[ \t]+" "" name t t)))
+               (split-string paren "[ \t]*[,;=][ \t]*\\|[ \t]+/[ \t]+\\|[ \t]+or[ \t]+" t))))))
+
 (defun bcat-zettel--head-term (term)
-  "The bare term of TERM, the head of a concept as
-`bcat-zettel-concept-starts' gives it, when it stands in italics —
-linked by the tool (/[[denote:ID][term]]/) or not —, else nil: a term in
-bold links wherever it stands (`bcat-zettel--bold-re'), and another
-link is someone's own."
-  (cond ((string-match "\\`/\\[\\[denote:[^]\n]+\\]\\[\\([^]\n]+\\)\\]\\]/\\'" term) (match-string 1 term))
-        ((string-match "\\`/\\([^[\n]+\\)/\\'" term) (match-string 1 term))))
+  "(MARK . BARE) of TERM, the head of a concept as
+`bcat-zettel-concept-starts' gives it: MARK its emphasis („*“ or „/“),
+BARE its term without the tool's link — or nil when it holds another
+link, someone's own."
+  (when (string-match (concat "\\`\\([*/]\\)\\(?:\\[\\[denote:[^]\n]+\\]\\[\\([^]\n]+\\)\\]\\]"
+                              "\\|\\([^[\n]+\\)\\)\\1\\'")
+                      term)
+    (cons (match-string 1 term) (or (match-string 2 term) (match-string 3 term)))))
+
+(defun bcat-zettel--head-names (bare paren)
+  "The names the head of a concept finds its zettel by, in order: BARE,
+its term; then its equivalents in parentheses (PAREN,
+`bcat-zettel-concept-equivalents') — Carsten 5.12.2026 („Ja,
+einbauen“): „/rdzogs par longs spyod pa'i sku/ (sāṃbhogikakāya): …“,
+the Kasten has the concept under its Sanskrit name; in the course
+folders 28 heads stood so (MSA 22, AS 4, Tibetisch V 2)."
+  (cons bare (bcat-zettel-concept-equivalents paren)))
 
 (defun bcat-zettel--head-terms (text)
-  "The bare terms in italics the concepts of TEXT begin with, in order."
-  (delq nil (mapcar (lambda (start) (bcat-zettel--head-term (nth 2 start)))
+  "The bare terms the concepts of TEXT begin with, in order — their own
+names: the equivalent a head links by (`bcat-zettel--head-names') does
+not decide the tradition.  The rule adds links and changes none
+\(5.12.2026: with the equivalents counted the Sthiramati document of
+IX.63 turned Yogācāra, by sāṃbhogikakāya and svārtha, and /dga' ldan/,
+whose zettel has no tradition, lost its link)."
+  (delq nil (mapcar (lambda (start) (cdr (bcat-zettel--head-term (nth 2 start))))
                     (bcat-zettel-concept-starts text))))
 
 (defun bcat-zettel--link-heads (text &optional tradition)
-  "TEXT with the term in italics each of its concepts begins with linked
-to its zettel: /[[denote:ID][term]]/ — decided anew where the tool
-linked it before, the bare term where it has no zettel.  A word in
-italics inside a note is a quotation, and a link there someone's own:
-both stay."
+  "TEXT with the term each of its concepts begins with linked to its
+zettel, in its emphasis: /[[denote:ID][term]]/, *[[denote:ID][term]]* —
+the zettel of the term, else that of its equivalent in parentheses
+\(`bcat-zettel--head-names'); decided anew where the tool linked it
+before, the bare term where neither has a zettel.  A word in italics
+inside a note is a quotation, and a link there someone's own: both
+stay."
   (let ((out '()) (pos 0))
-    (pcase-dolist (`(,beg ,_end ,term ,_paren) (bcat-zettel-concept-starts text))
-      (let ((bare (bcat-zettel--head-term term)))
+    (pcase-dolist (`(,beg ,_end ,term ,paren) (bcat-zettel-concept-starts text))
+      (pcase-let ((`(,mark . ,bare) (bcat-zettel--head-term term)))
         (when bare
-          (let ((id (bcat-zettel--id-for bare tradition)))
+          (let ((id (cl-some (lambda (name) (bcat-zettel--id-for name tradition))
+                             (bcat-zettel--head-names bare paren))))
             (push (substring text pos beg) out)
-            (push (if id (format "/[[denote:%s][%s]]/" id bare) (concat "/" bare "/")) out)
+            (push (if id (format "%s[[denote:%s][%s]]%s" mark id bare mark) (concat mark bare mark)) out)
             (setq pos (+ beg (length term)))))))
     (push (substring text pos) out)
     (apply #'concat (nreverse out))))
@@ -184,17 +230,20 @@ both stay."
     (nreverse out)))
 
 (defun bcat-zettel--note-terms (text)
-  "The terms of TEXT, concepts as noted, that link: those in bold
-wherever they stand and those in italics that begin a concept — what
-decides the tradition (`bcat-zettel--tradition')."
-  (append (bcat-zettel--bold-terms (bcat-zettel--unlink text))
-          (bcat-zettel--head-terms text)))
+  "The terms of TEXT, concepts as noted, that link by their own name:
+those in bold wherever they stand and those a concept begins with
+\(`bcat-zettel--head-terms') — what decides the tradition
+\(`bcat-zettel--tradition')."
+  (let ((text (bcat-zettel--unlink text)))
+    (append (bcat-zettel--bold-terms text)
+            (bcat-zettel--head-terms text))))
 
 (defun bcat-zettel-link (text &optional tradition)
   "TEXT with every term in bold that has a zettel linked to it:
-*[[denote:ID][term]]* — and the term in italics a concept begins with
-\(`bcat-zettel--link-heads', 5.12.2026: /[[denote:ID][term]]/) —, with
-TRADITION only to zettels of it (`bcat-zettel--id-for').  The tool's
+*[[denote:ID][term]]* — and the term a concept begins with, in italics
+too and by its equivalent in parentheses when it has no zettel of its
+own (`bcat-zettel--link-heads', 5.12.2026: /[[denote:ID][term]]/) —,
+with TRADITION only to zettels of it (`bcat-zettel--id-for').  The tool's
 links are decided anew (a term linked before is unlinked first), so
 linking again changes nothing.  Unchanged without index or when
 `bcat-zettel-link-concepts' is nil."

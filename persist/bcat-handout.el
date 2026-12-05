@@ -498,31 +498,6 @@ segment, not among the translations compared; only for a sentence with
 ;; The key concepts of a passage
 ;; ----------------------------------------------------------------------------
 
-(defun bcat-handout--concept-plain (text)
-  "TEXT, a term, as two terms are compared: a link as its label, no
-markup, lower case, its blanks as one."
-  (let* ((text (replace-regexp-in-string "\\[\\[[^]\n]*\\]\\[\\([^]\n]*\\)\\]\\]" "\\1" text t))
-         (text (replace-regexp-in-string "\\`[*/]\\|[*/]\\'" "" (string-trim text) t t)))
-    (downcase (string-join (split-string text) " "))))
-
-(defun bcat-handout--concept-equivalents (paren)
-  "The names PAREN, what stands in parentheses after a term, gives its
-concept: the equivalents in the other language („nirmāṇakāya“, „vimukti
-/ mokṣa“), each as `bcat-handout--concept-plain' — none for a gloss in
-quotation marks ('emanation body'): two terms glossed alike are not one
-concept; and none for a remark („as in /mahāmāya/“ — what still has
-markup inside is no name): two concepts with the same turn of phrase are
-not one either."
-  (let ((paren (and paren (string-trim paren))))
-    (unless (or (null paren) (string-empty-p paren)
-                (and (string-match-p "\\`['\"‘’“”„«]" paren) (string-match-p "['\"‘’“”»]\\'" paren)))
-      (cl-remove-if
-       (lambda (name) (or (string-empty-p name) (string-match-p "[*/]" name)))
-       (mapcar (lambda (name)
-                 (bcat-handout--concept-plain
-                  (replace-regexp-in-string "\\`\\(?:Skt\\|Tib\\|Sanskrit\\|Tibetan\\)\\.?:?[ \t]+" "" name t t)))
-               (split-string paren "[ \t]*[,;=][ \t]*\\|[ \t]+/[ \t]+\\|[ \t]+or[ \t]+" t))))))
-
 (defun bcat-handout--concept-entries (text)
   "TEXT, the concepts noted at one segment, as its entries — a paragraph
 may have several („/rdo rje gdan/ (vajrāsana): … /bdud/ (Māra): …“) —,
@@ -538,14 +513,14 @@ text)."
     (let ((out '())
           (lead (string-trim (substring text 0 (if starts (car (car starts)) (length text))))))
       (unless (string-empty-p lead)
-        (push (list :text lead :keys (list (bcat-handout--concept-plain lead))) out))
+        (push (list :text lead :keys (list (bcat-zettel-concept-plain lead))) out))
       (cl-loop for (start . rest) on starts
                do (pcase-let ((`(,_beg ,head-end ,term ,paren) start))
                     (push (list :term term :paren paren
                                 :rest (string-trim (substring text head-end
                                                               (if rest (car (car rest)) (length text))))
-                                :keys (cons (bcat-handout--concept-plain term)
-                                            (bcat-handout--concept-equivalents paren)))
+                                :keys (cons (bcat-zettel-concept-plain term)
+                                            (bcat-zettel-concept-equivalents paren)))
                           out)))
       (nreverse out))))
 
@@ -567,7 +542,7 @@ the end of its condensed): TEXTS, the concepts noted at its segments in
 the order of the text, as one list — a paragraph per concept, each
 concept once.  The same concept at several segments or in both languages — two
 entries that share a name, the term or its equivalent in parentheses
-\(`bcat-handout--concept-equivalents') — is one entry: the note of the
+\(`bcat-zettel-concept-equivalents') — is one entry: the note of the
 first, under the terms of both.  nil when there is none."
   (let ((kept '()))
     (dolist (text texts)
@@ -580,7 +555,7 @@ first, under the terms of both.  nil when there is none."
             ;; its term beside the first one's, when that does not name it
             (let ((term (plist-get entry :term)))
               (when (and term (plist-get same :term)
-                         (not (member (bcat-handout--concept-plain term) (plist-get same :keys))))
+                         (not (member (bcat-zettel-concept-plain term) (plist-get same :keys))))
                 (plist-put same :more (cons term (plist-get same :more)))))
             (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
                                             :test #'equal))))))
