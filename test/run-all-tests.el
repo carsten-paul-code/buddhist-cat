@@ -307,6 +307,7 @@ body in the test suite (the transport self-tests only).")
 (condition-case nil (require 'bcat-bhasya-pair-test) (error nil))
 ;; 5.12.: the key concepts in the language of the condensed.
 (condition-case nil (require 'bcat-concepts-test) (error nil))
+(condition-case nil (require 'bcat-sandhi-test) (error nil))
 (condition-case nil (require 'bcat-quotation-test) (error nil))
 
 ;; ---------------------------------------------------------------------------

@@ -549,6 +549,8 @@ in the appropriate instance."
 (require 'bcat-survey)
 (require 'bcat-second-opinion)
 (require 'bcat-concepts)
+;; 5.12.: external sandhi worked out from text and padapāṭha
+(require 'bcat-sandhi)
 
 (provide 'buddhist-cat)
 ;; The old feature name, announced too: code that waits on it
