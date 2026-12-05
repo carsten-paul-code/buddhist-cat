@@ -1156,6 +1156,24 @@ says so at the references."
                                 (bcat-analysis--references-block '(("Lindtner 1981" . "x")))))
     (should-not (string-match-p "machine translation" (bcat-analysis--references-block nil)))))
 
+(ert-deftest bcat-analysis-prompts-ask-for-checked-decisions ()
+  "5.12. (Prüfung MSA IX.64/65, Ursache 9): a „shift“ was built on bsten
+te where the verse and the commentary have bstan, a difference on a
+misread la sogs pa, translations from the Tibetan were called wrong by
+the Sanskrit syntax, and the status of a bracketed reading changed from
+note to note.  Every analysis is told: a difference of one syllable is
+first a question about the transmitted text; a decision is checked
+against all the request gives and says what it rests on; the state of
+the text is described only as far as the request shows it."
+  (require 'bcat-commentary)
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)
+                        (bcat-commentary-system-prompt "en")))
+    (should (string-match-p "rests on a single syllable or letter" prompt))
+    (should (string-match-p "check it against everything the request gives" prompt))
+    (should (string-match-p "only as far as the request shows it" prompt))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G
