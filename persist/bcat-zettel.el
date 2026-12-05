@@ -241,28 +241,97 @@ note: a term in italics after it begins the concept."
                                                         (buffer-substring-no-properties beg end)))))))
                      (directory-files folder t "\\`sent-[0-9].*\\.org\\'"))))))
 
+(defun bcat-zettel--context-segments (context)
+  "The segments of CONTEXT whose concepts link: its own (a sentence
+file) and those of its sentences (a commentary document: its segments
+stand under the sentences it is written in)."
+  (append (alist-get 'segments context)
+          (cl-loop for sent in (alist-get 'sentences context)
+                   append (alist-get 'segments sent))))
+
+(defun bcat-zettel--link-segments (holder tradition)
+  "HOLDER — a context, or a sentence of a commentary document — with the
+concepts of its segments linked (`bcat-zettel-link', TRADITION);
+unchanged when it has no segments."
+  (if (not (assq 'segments holder))
+      holder
+    (cons (cons 'segments
+                (mapcar (lambda (s)
+                          (let ((c (alist-get 'concepts s)))
+                            (if (and (stringp c) (not (string-blank-p c)))
+                                (cons (cons 'concepts (bcat-zettel-link c tradition)) s)
+                              s)))
+                        (alist-get 'segments holder)))
+          holder)))
+
 (defun bcat-zettel-link-context (context &optional source-file)
   "CONTEXT with the concept notes of its segments linked
-\(`bcat-zettel-link'), homonyms decided by the tradition most of the
-terms share (`bcat-zettel--tradition') — of this sentence and, with
-SOURCE-FILE, of every sentence of the text (5.11.: a Viveka sentence
-with only *bhava* had no majority of its own)."
-  (if (not (and bcat-zettel-link-concepts (assq 'segments context) (bcat-zettel--index-p)))
+\(`bcat-zettel-link') — the segments of a sentence file, and those under
+the sentences of a commentary document (5.12.2026: not one of the
+seventeen commentary documents had a link) —, homonyms decided by the
+tradition most of the terms share (`bcat-zettel--tradition') — of this
+sentence or document and, with SOURCE-FILE, of every sentence of the
+text (5.11.: a Viveka sentence with only *bhava* had no majority of its
+own)."
+  (if (not (and bcat-zettel-link-concepts
+                (or (assq 'segments context) (assq 'sentences context))
+                (bcat-zettel--index-p)))
       context
     (let* ((notes (cl-remove-if-not (lambda (c) (and (stringp c) (not (string-blank-p c))))
                                     (mapcar (lambda (s) (alist-get 'concepts s))
-                                            (alist-get 'segments context))))
+                                            (bcat-zettel--context-segments context))))
            (tradition (bcat-zettel--tradition
                        (append (apply #'append (mapcar #'bcat-zettel--note-terms notes))
-                               (bcat-zettel--text-terms source-file)))))
-      (cons (cons 'segments
-                  (mapcar (lambda (s)
-                            (let ((c (alist-get 'concepts s)))
-                              (if (and (stringp c) (not (string-blank-p c)))
-                                  (cons (cons 'concepts (bcat-zettel-link c tradition)) s)
-                                s)))
-                          (alist-get 'segments context)))
-            context))))
+                               (bcat-zettel--text-terms source-file))))
+           (context (bcat-zettel--link-segments context tradition)))
+      (if (not (assq 'sentences context))
+          context
+        (cons (cons 'sentences
+                    (mapcar (lambda (sent) (bcat-zettel--link-segments sent tradition))
+                            (alist-get 'sentences context)))
+              context)))))
+
+(defconst bcat-zettel-document-concepts-regexp
+  "^\\*Concepts:\\*[ \t]*\\(.*\\(?:\n.+\\)*\\)\n?\\(?:[ \t]*\n\\)*"
+  "The paragraph of a commentary document that notes the concepts of a
+segment („*Concepts:* /sku gsum/ (trikāya): …“; template commentary),
+with the blank lines after it; group 1 the concepts.")
+
+(defun bcat-zettel-link-document (text &optional source-file)
+  "TEXT of a commentary document with the concepts of its segments
+linked — its paragraphs `bcat-zettel-document-concepts-regexp' under
+* Philology, as `bcat-zettel-link-context' links them at a fetch: the
+tradition from all of them and, with SOURCE-FILE, from the sentences of
+the text.  For C-c u L, which sets such a document anew from its text
+\(`bcat-commentary-relayout-file'), not from fields — 5.12.2026: every
+commentary document of the course folders was written before its
+concepts linked.  What stands elsewhere — the user's sections — stays
+word for word.  Unchanged without index or when
+`bcat-zettel-link-concepts' is nil."
+  (if (not (and bcat-zettel-link-concepts (stringp text) (bcat-zettel--index-p)
+                (string-match "^\\* Philology[ \t]*\n" text)))
+      text
+    (let* ((beg (match-end 0))
+           (end (or (string-match "^\\* " text beg) (length text)))
+           (part (substring text beg end))
+           (notes '()) (pos 0))
+      (while (string-match bcat-zettel-document-concepts-regexp part pos)
+        (push (match-string 1 part) notes)
+        (setq pos (match-end 0)))
+      (let ((tradition (bcat-zettel--tradition
+                        (append (apply #'append (mapcar #'bcat-zettel--note-terms notes))
+                                (bcat-zettel--text-terms source-file))))
+            (out '()))
+        (setq pos 0)
+        (while (string-match bcat-zettel-document-concepts-regexp part pos)
+          ;; the positions first: the lookup matches strings of its own
+          (let ((from (match-beginning 1)) (to (match-end 1)) (next (match-end 0)))
+            (push (substring part pos from) out)
+            (push (bcat-zettel-link (substring part from to) tradition) out)
+            (push (substring part to next) out)
+            (setq pos next)))
+        (push (substring part pos) out)
+        (concat (substring text 0 beg) (apply #'concat (nreverse out)) (substring text end))))))
 
 ;; ----------------------------------------------------------------------------
 ;; Mitgeben: the zettels go with the sentence to Claude

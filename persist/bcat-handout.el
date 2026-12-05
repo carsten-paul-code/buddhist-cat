@@ -986,18 +986,12 @@ in the old order gives the same)."
   (require 'bcat-commentary)
   (cdr (bcat-commentary--l1-sections (bcat-commentary-doc-text doc))))
 
-(defconst bcat-handout--doc-concepts-regexp
-  "^\\*Concepts:\\*[ \t]*\\(.*\\(?:\n.+\\)*\\)\n?\\(?:[ \t]*\n\\)*"
-  "The paragraph of a commentary document that notes the concepts of a
-segment („*Concepts:* /sku gsum/ (trikāya): …“; template commentary),
-with the blank lines after it; group 1 the concepts.")
-
 (defun bcat-handout--doc-concepts (doc)
   "The concepts the commentary document DOC notes at its segments, in
 order, as it has them — for `bcat-handout-key-concepts'."
   (let ((body (or (cdr (assoc "Philology" (bcat-handout--doc-sections doc))) ""))
         (out '()) (start 0))
-    (while (string-match bcat-handout--doc-concepts-regexp body start)
+    (while (string-match bcat-zettel-document-concepts-regexp body start)
       (push (match-string 1 body) out)
       (setq start (match-end 0)))
     (nreverse out)))
@@ -1014,7 +1008,7 @@ concepts of its segments: they stand in the condensed, once for the
 passage (4.12., `bcat-handout--doc-concepts').  nil without the section."
   (let ((body (bcat-dossier--filled
                (replace-regexp-in-string
-                bcat-handout--doc-concepts-regexp ""
+                bcat-zettel-document-concepts-regexp ""
                 (or (cdr (assoc "Philology" (bcat-handout--doc-sections doc))) "") t t))))
     (when body
       (bcat-handout--localise

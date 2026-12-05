@@ -20,6 +20,7 @@
 (require 'org)
 (require 'bcat-zettel)
 (require 'bcat-sentence-test)
+(require 'bcat-commentary-test)
 
 (defconst bcat-zettel-test--kala
   (concat ":PROPERTIES:\n:ID: 20261027T135714\n:SANSKRIT: kalā\n:END:\n"
@@ -336,7 +337,7 @@ segments — Uchen matched against the Tibetan keys of the index."
           (should (string-match-p "- skandha (Skt\\. skandha; Tib\\. phung po): Die fünf Gruppen" (cdr tib))))))))
 
 ;; ----------------------------------------------------------------------------
-;; 5.12.2026: the term in italics
+;; 5.12.2026: the term in italics, and the commentary documents
 ;; ----------------------------------------------------------------------------
 
 (ert-deftest bcat-zettel-link-italic-head ()
@@ -398,6 +399,114 @@ file of the text (there after the mark ⟦N⟧)."
                    (c (alist-get 'concepts (car (alist-get 'segments (bcat-zettel-link-context ctx src))))))
               (should (equal "/[[denote:20261012T123039][kula]]/: body." c))))
         (delete-directory dir t)))))
+
+(ert-deftest bcat-zettel-link-commentary-document ()
+  "5.12.2026: not one of the seventeen commentary documents of the
+course folders had a link, the terms in bold neither — their segments
+stand under the sentences of the document, and only the segments of a
+sentence file were linked.  The concepts of a commentary document link
+like those of a sentence file, the tradition from the terms of all its
+sentences; what else the document carries stays as it is."
+  (bcat-zettel-test--with-kasten
+    (let* ((ctx '((title . "Sthiramati zu MSA IX.16")
+                  (sentences . (((num . 806)
+                                 (grammar . "one clause")
+                                 (segments . (((num . 1893) (concepts . "*kalā*: power."))
+                                              ((num . 1894) (concepts . "/visarga/ (emission): the flow.")))))
+                                ((num . 807)
+                                 (segments . (((num . 1895) (concepts . "/kula/: body."))
+                                              ((num . 1896) (concepts . "")))))))))
+           (linked (bcat-zettel-link-context ctx))
+           (sentences (alist-get 'sentences linked)))
+      (should (equal '("*[[denote:20261027T135714][kalā]]*: power."
+                       "/[[denote:20261016T140000][visarga]]/ (emission): the flow."
+                       "/[[denote:20261012T123039][kula]]/: body."
+                       "")
+                     (cl-loop for s in sentences
+                              append (mapcar (lambda (g) (alist-get 'concepts g)) (alist-get 'segments s)))))
+      (should (equal '(806 807) (mapcar (lambda (s) (alist-get 'num s)) sentences)))
+      (should (equal '(1893 1894 1895 1896)
+                     (cl-loop for s in sentences
+                              append (mapcar (lambda (g) (alist-get 'num g)) (alist-get 'segments s)))))
+      (should (equal "one clause" (alist-get 'grammar (car sentences))))
+      (should (equal "Sthiramati zu MSA IX.16" (alist-get 'title linked))))))
+
+(ert-deftest bcat-zettel-link-document ()
+  "A commentary document is set anew from its text (C-c u L,
+`bcat-commentary-relayout-file'), not from fields: its concepts link
+there too — the paragraphs „*Concepts:* …“ under * Philology, as the
+fetch links them (the tradition from all of them).  What stands
+elsewhere — the user's sections, a note of a segment — stays word for
+word; linking again changes nothing."
+  (bcat-zettel-test--with-kasten
+    (let* ((before (concat "#+TITLE: Sthiramati zu MSA IX.16\n\n* Text\n*Concepts:* /kalā/: not a segment's.\n\n"
+                           "* Philology\n** Sentence 806\n*** Segment 1893\n| a |\n\n"
+                           "*Note:* /kalā/: a note.\n\n"))
+           (after (concat "*Lemma:* —\n\n* Worum es geht\nWhat it is about.\n\n"
+                          "* My Notes\n*Concepts:* /kalā/: mine.\n"))
+           (text (concat before
+                         "*Concepts:* /kalā/ (power): the first line.\nIts second line; /visarga/: emission.\n\n"
+                         "*Lemma:* —\n\n*** Segment 1894\n*Concepts:* *kula*: body.\n\n"
+                         after))
+           (linked (bcat-zettel-link-document text)))
+      (should (equal (concat before
+                             "*Concepts:* /[[denote:20261027T135714][kalā]]/ (power): the first line.\n"
+                             "Its second line; /[[denote:20261016T140000][visarga]]/: emission.\n\n"
+                             "*Lemma:* —\n\n*** Segment 1894\n*Concepts:* *[[denote:20261012T123039][kula]]*: body.\n\n"
+                             after)
+                     linked))
+      (should (equal linked (bcat-zettel-link-document linked))))
+    (let ((bcat-zettel-link-concepts nil))
+      (should (equal "* Philology\n*Concepts:* /kalā/: power.\n"
+                     (bcat-zettel-link-document "* Philology\n*Concepts:* /kalā/: power.\n"))))))
+
+(defun bcat-zettel-test--commentary-answers (kind)
+  "The answers of `bcat-commentary-test--answers', Sthiramati's with
+concepts at two segments: one in italics, one in bold."
+  (let ((answer (bcat-commentary-test--answers kind)))
+    (if (not (string-prefix-p "bcat-commentary" kind))
+        answer
+      (dolist (pair '(("{\"num\": 627, " . "/phung po/ (skandha): the aggregates.")
+                      ("{\"num\": 628, " . "*visarga*: the emission."))
+                    answer)
+        (let* ((beg (string-match (regexp-quote (car pair)) answer))
+               (at (string-match (regexp-quote "\"concepts\": \"\"") answer beg)))
+          (setq answer (concat (substring answer 0 at)
+                               (format "\"concepts\": %S" (cdr pair))
+                               (substring answer (match-end 0)))))))))
+
+(ert-deftest bcat-zettel-fetch-links-commentary-concepts ()
+  "C-c u G on a verse with a commentary: the concepts land linked in the
+commentary document as in the sentence file.  C-c u L links those of a
+document written before (5.12.2026: every one in the course folders) —
+without a request, the document as the fetch would have written it;
+again, it stays as it is.  No Beleg goes from a commentary document
+into a zettel — as before; whether one should is Carsten's decision
+\(5.12.2026, asked)."
+  (bcat-zettel-test--with-kasten
+    (bcat-commentary-test--with-msa
+      (bcat-commentary-test--bhasya-with-verse src)
+      (bcat-sentence-test--with-stubs #'bcat-zettel-test--commentary-answers
+        (bcat-sentence-test--fetch-n src 36))
+      (let* ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+             (text (bcat-sentence-test--text-of doc))
+             (skandha (bcat-zettel-test--read (expand-file-name "20250522T150000--skandha.org" kasten)))
+             (visarga (bcat-zettel-test--read (expand-file-name "20261016T140000--visarga.org" kasten))))
+        (should (string-match-p (regexp-quote "*Concepts:* /[[denote:20250522T150000][phung po]]/ (skandha): the aggregates.")
+                                text))
+        (should (string-match-p (regexp-quote "*Concepts:* *[[denote:20261016T140000][visarga]]*: the emission.")
+                                text))
+        ;; a document from before: no links
+        (bcat-sentence--write doc (replace-regexp-in-string "\\[\\[denote:[^]\n]+\\]\\[\\([^]\n]+\\)\\]\\]" "\\1" text t))
+        (should-not (string-match-p "denote:" (bcat-sentence-test--text-of doc)))
+        (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (error "a request"))))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc)))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc))))
+        (should-not (bcat-zettel-belege-file doc))
+        (should (equal skandha (bcat-zettel-test--read (expand-file-name "20250522T150000--skandha.org" kasten))))
+        (should (equal visarga (bcat-zettel-test--read (expand-file-name "20261016T140000--visarga.org" kasten))))))))
 
 (ert-deftest bcat-zettel-key ()
   "C-c u z b writes the Belege of the sentence file at point (or of the

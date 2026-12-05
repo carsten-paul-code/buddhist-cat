@@ -33,6 +33,8 @@
 (declare-function bcat-dossier-landed "bcat-dossier" (doc))
 (declare-function tibetan-dharmamitra-api-limit-reached-p "tibetan-dharmamitra-api" ())
 (declare-function tibetan-sentence--filepath "tibetan-sentence-persist" (sent-num &optional folder source-file))
+(declare-function tibetan-sentence--source-file-from-analysis "tibetan-sentence-persist" (analysis-file))
+(declare-function bcat-zettel-link-document "bcat-zettel" (text &optional source-file))
 
 ;; ----------------------------------------------------------------------------
 ;; Lemmata
@@ -587,11 +589,17 @@ takes, whatever order the file still has."
   "Set the commentary document DOC anew in its three parts, without a
 fetch (Carsten 22.11.: „Ohne neuen Abruf umsetzen“) — in place: what
 `bcat-commentary-legacy-text' makes of its text; header, „Worum es
-geht“ and the user's sections word for word.  A document that has the
-parts is not written.  Returns DOC."
+geht“ and the user's sections word for word.  5.12.2026: with the
+concepts of its segments linked to their zettels
+\(`bcat-zettel-link-document') — a fetch links them where it renders
+the document, and every document written before had none.  A document
+that has the parts and its links is not written.  Returns DOC."
   (bcat-sentence--save-visit doc)
   (let* ((text (bcat-sentence--text doc))
-         (new (bcat-commentary-legacy-text text)))
+         (new (bcat-commentary-legacy-text text))
+         (new (if (fboundp 'bcat-zettel-link-document)
+                  (bcat-zettel-link-document new (tibetan-sentence--source-file-from-analysis doc))
+                new)))
     (unless (equal new text)
       (bcat-sentence--write doc new))
     doc))
