@@ -486,5 +486,80 @@ deletes it, and it is the handout's bhāṣya
       (should (file-exists-p doc))
       (should-not (alist-get 'bhasya-docs (bcat-dossier-context verse t))))))
 
+;; ----------------------------------------------------------------------------
+;; The condensed of the verse: the bhāṣya speaks through its pair
+;; ----------------------------------------------------------------------------
+
+(defun bcat-bhasya-pair-test--all (regexp text)
+  "What group 1 of REGEXP matches in TEXT, every time, in order."
+  (let ((pos 0) (out '()))
+    (while (string-match regexp text pos)
+      (push (match-string 1 text) out)
+      (setq pos (match-end 0)))
+    (nreverse out)))
+
+(defun bcat-bhasya-pair-test--parts (text)
+  "The titles of the parts of the condensed TEXT, in their order."
+  (bcat-bhasya-pair-test--all "^\\* \\(.*\\)$" text))
+
+(ert-deftest bcat-bhasya-pair-condensed-takes-the-pair ()
+  "5.12., MSA IX.64: the condensed of the verse had its part „Bhāṣya“
+from the document of the Tibetan bhāṣya of 4.12. 09:38 — fetched while
+the bhāṣya was a commentary document —, although the bhāṣya had been
+analysed as a sentence pair at 12:07 and that pair is its analysis
+everywhere else (fetch, dossier, handout).  The pair's own „Worum es
+geht“ is the part „Bhāṣya“, right after the verse as in the dossier;
+the document that is still in the folder no longer speaks for the
+bhāṣya (the same text twice else, and the older reading).  While the
+pair has no „Worum es geht“ the document's part stays as it was:
+nothing that is there gets lost."
+  (bcat-bhasya-pair-test--with-fetch
+    (bcat-bhasya-pair-test--name-bhasya src)
+    (let ((doc (bcat-commentary-file "Section IX.16" tsrc))
+          (verse (tibetan-sentence--filepath 36 folder src))
+          (pair (tibetan-sentence--filepath 35 folder src))
+          (sthiramati (expand-file-name "comm-IX.16-savbh.org" cfolder)))
+      (make-directory (file-name-directory doc) t)
+      (bcat-commentary-ensure-file 65 tsrc)
+      (bcat-sentence-test--fetch-n src 36)
+      (bcat-sentence-test--put-overview verse "* Text" "*Erklärt wird:* der Vers.")
+      (bcat-sentence-test--put-overview doc "* Text" "*Erklärt wird:* das alte Dokument.")
+      (bcat-sentence-test--put-overview sthiramati "* Text" "*Erklärt wird:* Sthiramati.")
+      ;; the pair says nothing yet: the document as before
+      (let ((text (bcat-export--condensed-text verse)))
+        (should (string-match-p "das alte Dokument" text))
+        (should (= 3 (length (bcat-bhasya-pair-test--parts text)))))
+      (bcat-sentence-test--put-overview pair "* Text" "*Erklärt wird:* das Satzpaar.")
+      (let* ((text (bcat-export--condensed-text verse))
+             (parts (bcat-bhasya-pair-test--parts text)))
+        (should (string-match-p "das Satzpaar" text))
+        (should-not (string-match-p "das alte Dokument" text))
+        (should (equal '("Vers" "Bhāṣya") (seq-take parts 2)))
+        (should (= 3 (length parts)))
+        (should (string-prefix-p "Sthiramati" (nth 2 parts)))
+        ;; each part its own jump target (the bar at the foot of the PDF)
+        (should (= 3 (length (seq-uniq (bcat-bhasya-pair-test--all "^:CUSTOM_ID: \\(.*\\)$" text)))))
+        ;; nothing deletes the document
+        (should (file-exists-p doc))))))
+
+(ert-deftest bcat-bhasya-pair-condensed-without-a-document ()
+  "A verse whose bhāṣya never was a commentary document — the pair is the
+default since 4.12. — has the part „Bhāṣya“ in its condensed all the
+same: from the pair's „Worum es geht“.  The condensed read the
+commentary documents only, so the bhāṣya would have been missing there."
+  (bcat-bhasya-pair-test--with-fetch
+    (let ((verse (tibetan-sentence--filepath 36 folder src))
+          (pair (tibetan-sentence--filepath 35 folder src))
+          (sthiramati (expand-file-name "comm-IX.16-savbh.org" cfolder)))
+      (bcat-sentence-test--fetch-n src 36)
+      (bcat-sentence-test--put-overview verse "* Text" "*Erklärt wird:* der Vers.")
+      (bcat-sentence-test--put-overview pair "* Text" "*Erklärt wird:* das Satzpaar.")
+      (bcat-sentence-test--put-overview sthiramati "* Text" "*Erklärt wird:* Sthiramati.")
+      (let* ((text (bcat-export--condensed-text verse))
+             (parts (bcat-bhasya-pair-test--parts text)))
+        (should (equal '("Vers" "Bhāṣya") (seq-take parts 2)))
+        (should (string-match-p "das Satzpaar" text))
+        (should (= 3 (length parts)))))))
+
 (provide 'bcat-bhasya-pair-test)
 ;;; bcat-bhasya-pair-test.el ends here

@@ -49,6 +49,8 @@
 (declare-function tibetan-handout "tibetan-handout" (&optional org-only))
 (declare-function bcat-relayout-file-context "bcat-relayout" (file))
 (declare-function bcat-dossier-export-files "bcat-dossier" (file))
+(declare-function bcat-dossier-files "bcat-dossier" (file))
+(declare-function bcat-commentary-bhasya-p "bcat-commentary" (commentary-source))
 (declare-function org-latex-export-to-pdf "ox-latex")
 (declare-function org-end-of-subtree "org" (&optional invisible-ok to-heading element))
 (declare-function org-export-derived-backend-p "ox" (backend &rest backends))
@@ -1863,6 +1865,16 @@ pa (XI.15–16)“, „Phywa pa Einleitung (XI.15–20)“."
         author
       (format "%s (%s)" author range))))
 
+(defun bcat-export--bhasya-overview (lead)
+  "The section „Worum es geht“ of the bhāṣya of the verse file LEAD where
+the bhāṣya is analysed in a sentence file of its own
+\(`bcat-dossier-files', :bhasya — since 4.12. the sentence pair of a
+verse's bhāṣya, `bcat-sentence-bhasya-pair-p'), without the drawer of a
+generated one's mark; nil without such a file and while it has none."
+  (let ((file (and (fboundp 'bcat-dossier-files)
+                   (plist-get (bcat-dossier-files lead) :bhasya))))
+    (and file (car (bcat-sentence--overview (bcat-sentence--text file))))))
+
 (defun bcat-export--condensed-text (lead)
   "The condensed of the verse file LEAD as org text (Carsten 22.11.:
 „Ein Dokument je Vers“, „condensed“): the section „Worum es geht“ of
@@ -1870,12 +1882,28 @@ the verse (part „Vers“) and of each of its commentary documents
 \(`bcat-export--verse-documents', a part titled by
 `bcat-export--condensed-part-title'), each a part with a jump target —
 the bar at the foot of the PDF.  The sections without the drawer of a
-generated one's mark.  nil when none of them has one."
+generated one's mark.  nil when none of them has one.
+5.12. (MSA IX.64): a bhāṣya analysed in a sentence file of its own
+speaks through that file — its „Worum es geht“ is the part „Bhāṣya“,
+right after the verse as in the dossier
+\(`bcat-export--bhasya-overview'), and the documents of the bhāṣya that
+are still in the folder (fetched while it was a commentary document,
+`bcat-commentary-bhasya-p') are left out: the same text twice else, in
+the older reading.  While that file has no „Worum es geht“ the
+documents stand as before."
+  (require 'bcat-commentary)
   (let* ((label (plist-get (bcat-export-info lead) :label))
          (own (bcat-sentence--overview (bcat-sentence--text lead)))
+         (bhasya (bcat-export--bhasya-overview lead))
+         (docs (cl-remove-if
+                (lambda (doc)
+                  (and bhasya (bcat-commentary-bhasya-p
+                               (tibetan-sentence--source-file-from-analysis doc))))
+                (bcat-export--verse-documents lead)))
          (parts (append
                  (and own (list (list "Vers" "condensed-verse" (car own))))
-                 (cl-loop for doc in (bcat-export--verse-documents lead)
+                 (and bhasya (list (list "Bhāṣya" "condensed-bhasya" bhasya)))
+                 (cl-loop for doc in docs
                           for overview = (bcat-sentence--overview (bcat-commentary-doc-text doc))
                           for i from 1
                           when overview
