@@ -1430,14 +1430,26 @@ Returns non-nil when found; point at the start of the buffer before."
 (defun bcat-sentence--unaligned (file)
   "References under Translations compared of FILE that no segment shows
 yet (added by hand after the analysis): ((NAME . TEXT) …), marks
-stripped."
-  (let ((segments (bcat-sentence--segments-part (bcat-sentence--text file))))
+stripped.  5.12., MSA IX.65 (sent-138-msa.org): a reference the
+segments show under its name without the qualifier in parentheses —
+„Dharmachakra 2014“ for „Dharmachakra 2014 (verse)“, as the answer of
+4.12. named its parts — is shown, when that short name can mean no other
+reference (`bcat-analysis-reference-meant'): C-c u G asked to place it
+again, and it would have stood at the segments twice."
+  (let* ((segments (bcat-sentence--segments-part (bcat-sentence--text file)))
+         (compared (bcat-sentence--compared file))
+         (names (mapcar #'car compared))
+         (shown (lambda (name)
+                  (string-match-p (format "^\\*%s:\\* " (regexp-quote name)) segments))))
     (delq nil (mapcar (lambda (r)
                         (unless (or (equal (car r) "Translation")
-                                    (string-match-p (format "^\\*%s:\\* " (regexp-quote (car r)))
-                                                    segments))
+                                    (funcall shown (car r))
+                                    (let ((short (and (string-match "\\`\\(.+?\\) ([^()]*)\\'" (car r))
+                                                      (match-string 1 (car r)))))
+                                      (and short (funcall shown short)
+                                           (equal (car r) (bcat-analysis-reference-meant short names)))))
                           (cons (car r) (bcat-analysis-strip-marks (cdr r)))))
-                      (bcat-sentence--compared file)))))
+                      compared))))
 
 (defun bcat-sentence-fetch-state (file seg-nums)
   "What C-c u G still has to do for the template FILE with SEG-NUMS:

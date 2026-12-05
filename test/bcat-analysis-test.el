@@ -1791,6 +1791,41 @@ collision takes the next letters (Sanderson 2022/2025 → S, Sa)."
   (should (equal '(("Rahula/Boin-Webb 2001" . "R") ("Lindtner 1981" . "L"))
                  (bcat-analysis-sigla '("Rahula/Boin-Webb 2001" "Lindtner 1981")))))
 
+(ert-deftest bcat-analysis-reference-part-named-in-full ()
+  "4.12., MSA IX.65: the references of the verse were „Dharmachakra 2014
+\(verse)“ and „Padmakara 2018 (verse)“; the answer named their parts at
+the segments „Dharmachakra 2014“ and „Padmakara 2018“.  A part named by
+a reference's name without its qualifier in parentheses is that
+reference's and gets its name — like a siglum used as a name (4.11.).
+Only when no other reference could be meant: a name that is a
+reference's own stays (Lévi 1911 beside Lévi 1911 (engl.)), one that
+two references start with stays, and nothing is guessed from less than
+the whole name before the parenthesis."
+  (let* ((names (lambda (refs &rest given)
+                  (mapcar (lambda (r) (alist-get 'name r))
+                          (alist-get 'references
+                                     (car (alist-get 'segments
+                                                     (bcat-analysis--full-names
+                                                      `((segments ((num . 309)
+                                                                   (references ,@(mapcar (lambda (n) `((name . ,n) (text . "x")))
+                                                                                         given)))))
+                                                      refs))))))))
+    (should (equal '("Dharmachakra 2014 (verse)" "Padmakara 2018 (verse)" "Thurman 2004")
+                   (funcall names '(("Thurman 2004" . "t") ("Dharmachakra 2014 (verse)" . "d")
+                                    ("Padmakara 2018 (verse)" . "p"))
+                            "Dharmachakra 2014" "Padmakara 2018" "Thurman 2004")))
+    ;; a reference's own name is that reference
+    (should (equal '("Lévi 1911" "Lévi 1911 (engl.)")
+                   (funcall names '(("Lévi 1911" . "l") ("Lévi 1911 (engl.)" . "e"))
+                            "Lévi 1911" "Lévi 1911 (engl.)")))
+    ;; two could be meant: as the answer has it
+    (should (equal '("Thurman 2004")
+                   (funcall names '(("Thurman 2004 (verse)" . "v") ("Thurman 2004 (bhāṣya)" . "b"))
+                            "Thurman 2004")))
+    ;; less than the name before the parenthesis: not guessed
+    (should (equal '("Dharmachakra")
+                   (funcall names '(("Dharmachakra 2014 (verse)" . "d")) "Dharmachakra")))))
+
 (ert-deftest bcat-analysis-sigla-of-the-document ()
   "3.12. (MSA IX.64, „Translations compared“: „L, Lé :: L: … / Lé: …“ —
 L is the siglum of the Sanskrit edition, Lévi 1907; the course's sigla

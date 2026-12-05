@@ -2217,15 +2217,36 @@ units.  The proposal stands under the tables since 4.11.
                         (mapconcat (lambda (c) (concat "- " (string-trim c))) corrections "\n")))))
        "\n\n"))))
 
+(defun bcat-analysis-reference-meant (name names)
+  "The one of NAMES — the names of the references of a sentence — that a
+part named NAME belongs to when NAME is none of them: the reference
+whose name is NAME with a qualifier in parentheses after it
+\(„Dharmachakra 2014“ for „Dharmachakra 2014 (verse)“; 4.12., MSA IX.65:
+the answer named the parts at the segments so), when no other of NAMES
+could be meant.  nil otherwise — also for a NAME that is one of NAMES:
+it stands for itself."
+  (and (stringp name) (not (member name names))
+       (let ((meant (cl-remove-if-not (lambda (o) (string-prefix-p (concat name " (") o)) names)))
+         (and meant (null (cdr meant)) (car meant)))))
+
 (defun bcat-analysis--full-names (parsed refs)
   "PARSED with the sigla of REFS (`bcat-analysis-sigla') named again
 where Claude used them outside the units: the name of a segment's
 reference part, the translators at the start of a shift line
 \(„L, DM: …“ → „Lindtner 1981, DharmaMitra: …“).  4.11., bDen 16:
 since the prompt names the sigla, the parts came as „L“ — and the marks
-of Translations compared, looked up by „Lindtner 1981“, were lost."
-  (let ((names (mapcar (lambda (s) (cons (cdr s) (car s))) (bcat-analysis-sigla (mapcar #'car refs)))))
-    (if (null names)
+of Translations compared, looked up by „Lindtner 1981“, were lost.
+4.12., MSA IX.65: a segment's reference part named by a reference's
+name without its qualifier in parentheses („Dharmachakra 2014“ for
+„Dharmachakra 2014 (verse)“) gets that name too
+\(`bcat-analysis-reference-meant') — the marks of Translations compared
+are looked up by it."
+  (let* ((names (mapcar (lambda (s) (cons (cdr s) (car s))) (bcat-analysis-sigla (mapcar #'car refs))))
+         (own (mapcar #'car refs))
+         (full (lambda (name)
+                 (or (cdr (assoc name names))
+                     (bcat-analysis-reference-meant name own)))))
+    (if (null own)
         parsed
       (let ((shift-line
              (lambda (l)
@@ -2243,7 +2264,7 @@ of Translations compared, looked up by „Lindtner 1981“, were lost."
                        (let ((sh (alist-get 'shift seg)))
                          (append
                           `((references . ,(mapcar (lambda (r)
-                                                     (let ((full (cdr (assoc (bcat-analysis--field r 'name) names))))
+                                                     (let ((full (funcall full (bcat-analysis--field r 'name))))
                                                        (if full (cons (cons 'name full) r) r)))
                                                    (alist-get 'references seg)))
                             (shift . ,(if (listp sh) (mapcar shift-line sh) (funcall shift-line sh))))

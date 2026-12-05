@@ -2519,5 +2519,78 @@ read, not only its head.  nil without such a file."
           (should-not (bcat-sentence-sigla src)))
       (delete-directory dir t))))
 
+(ert-deftest bcat-sentence-reference-part-under-its-full-name ()
+  "4.12., MSA IX.65 (sent-138-msa.org): the answer named the parts of
+„Dharmachakra 2014 (verse)“ and „Padmakara 2018 (verse)“ at the segments
+without „(verse)“.  The file showed them under the short names, so the
+two references under Translations compared counted as added by hand
+\(`bcat-sentence--unaligned', state `align'): the next C-c u G would
+have sent an alignment request for translations that are placed — and
+set them at the segments a second time.  The part stands under the name
+of its reference; the file is complete, and a second C-c u G asks
+nothing."
+  (bcat-sentence-test--with-source
+    (with-temp-file (expand-file-name "refs.org" dir)
+      (insert (replace-regexp-in-string (regexp-quote "*** Lindtner 1981\n")
+                                        "*** Lindtner 1981 (verse)\n"
+                                        bcat-sentence-test--refs t t)))
+    (bcat-sentence-test--create src)
+    (let ((file (tibetan-sentence--filepath 9 folder src)))
+      (bcat-sentence-test--with-stubs bcat-sentence-test--answer
+        (bcat-sentence-test--fetch src)
+        (should (= 1 submits))
+        (should (string-match-p "=== Lindtner 1981 (verse) ===" (cdr (car prompts))))
+        (should (string-match-p
+                 (regexp-quote "⟦38⟧ *Translation:* Indescribable and invisible, \\\\\n*Lindtner 1981 (verse):*")
+                 (bcat-sentence-test--file-text src)))
+        (should-not (bcat-sentence--unaligned file))
+        (should-not (bcat-sentence-fetch-state file '(38 39)))
+        (bcat-sentence-test--fetch src)
+        (should (= 1 submits))))))
+
+(ert-deftest bcat-sentence-reference-shown-under-its-short-name ()
+  "MSA IX.65 as it is on disk (sent-138-msa.org, landed 4.12.): the
+segments show the parts of „Dharmachakra 2014 (verse)“ under
+„Dharmachakra 2014“.  C-c u L does not change that — what the file
+shows wins over the kept answer.  The reference is placed all the same:
+not „added by hand“ (`bcat-sentence--unaligned'), the file complete, no
+alignment request on the next C-c u G.  A reference that IS added by
+hand is still found, and a short name that is a reference of its own
+\(Lévi 1911 beside Lévi 1911 (engl.)) stands for itself alone."
+  (bcat-sentence-test--with-source
+    (with-temp-file (expand-file-name "refs.org" dir)
+      (insert (replace-regexp-in-string (regexp-quote "*** Lindtner 1981\n")
+                                        "*** Lindtner 1981 (verse)\n"
+                                        bcat-sentence-test--refs t t)))
+    (bcat-sentence-test--create src)
+    (let ((file (tibetan-sentence--filepath 9 folder src)))
+      (bcat-sentence-test--with-stubs bcat-sentence-test--answer
+        (bcat-sentence-test--fetch src)
+        ;; as it landed before: the part under the short name
+        (bcat-sentence--write file (replace-regexp-in-string
+                                    "\\\\\\\\\n\\*Lindtner 1981 (verse):\\*" "\\\\\n*Lindtner 1981:*"
+                                    (bcat-sentence--text file) t t))
+        (should (string-match-p "^\\*Lindtner 1981:\\* "
+                                (bcat-sentence--segments-part (bcat-sentence--text file))))
+        (should (assoc "Lindtner 1981 (verse)" (bcat-sentence--compared file)))
+        (should-not (bcat-sentence--unaligned file))
+        (should-not (bcat-sentence-fetch-state file '(38 39)))
+        (bcat-sentence-test--fetch src)
+        (should (= 1 submits))
+        ;; added by hand: found as before
+        (bcat-sentence--add-compared file "Ruegg 1981" "Unsayable and unseen.")
+        (should (equal '("Ruegg 1981") (mapcar #'car (bcat-sentence--unaligned file))))
+        (should (eq 'align (bcat-sentence-fetch-state file '(38 39)))))))
+  ;; the short name a reference of its own, shown under it: the one with
+  ;; the qualifier, added by hand, is not shown by that
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--create src)
+    (let ((file (tibetan-sentence--filepath 9 folder src)))
+      (bcat-sentence-test--with-stubs bcat-sentence-test--answer
+        (bcat-sentence-test--fetch src)
+        (should-not (bcat-sentence--unaligned file))
+        (bcat-sentence--add-compared file "Lindtner 1981 (engl.)" "Inexpressible and invisible.")
+        (should (equal '("Lindtner 1981 (engl.)") (mapcar #'car (bcat-sentence--unaligned file))))))))
+
 (provide 'bcat-sentence-test)
 ;;; bcat-sentence-test.el ends here
