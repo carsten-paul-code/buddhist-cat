@@ -1040,6 +1040,9 @@ commentator."
                         (mapconcat (lambda (g) (bcat-analysis--segment-entry (nth 0 g) (nth 1 g) (nth 2 g)))
                                    (cdr s) "\n")))
               sentences "\n")
+   ;; 5.12.: the stems of its verbs from the table of verb stems
+   (bcat-analysis--verb-stems-block
+    (cl-loop for s in sentences append (mapcar (lambda (g) (nth 2 g)) (cdr s))))
    (bcat-analysis--references-block refs)
    "\n\nReturn the JSON object now."))
 

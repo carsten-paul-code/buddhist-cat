@@ -1063,6 +1063,33 @@ after the fetch, word and reason — nothing is changed in silence."
     (bcat-verbs-load nil)
     (should-not (bcat-analysis-wording-findings parsed))))
 
+(ert-deftest bcat-analysis-requests-carry-verb-stems ()
+  "5.12.: every Tibetan request lists the stems of the verbs of its text
+from the table of verb stems — the Tibetan analysis, the Tibetan request
+of a pair and the commentary —, so that the texts of the answer name
+the stem the table then shows.  The words' rule says to label the stem
+the form is, and its example cites the verb spangs is of: spong ba
+\(„'pong ba“ is no verb of the lexicon)."
+  (require 'bcat-commentary)
+  (let ((bcat-verbs--index nil)
+        (segs '((38 "བཟོ་སྟོན་པ་དང་།" "bzo ston pa dang /")))
+        (block (concat "\n\nVerb stems (Hill's lexicon) of verbs in this text — label the stem a form is by them:\n"
+                       "- ston: pres. ston · pf. bstan · fut. bstan · imp. ston\n\n")))
+    (bcat-verbs-load bcat-analysis-test--verb-rows)
+    (dolist (user (list (bcat-analysis-user-prompt 9 nil segs nil)
+                        (bcat-analysis-tibetan-user-prompt 9 nil '((1 "kāyaḥ" nil)) segs nil)
+                        (bcat-commentary-user-prompt '((1 . "ji ltar")) (list (cons 258 segs)) nil)))
+      (should (string-match-p (regexp-quote block) user)))
+    ;; no verb whose stems differ: no paragraph
+    (should-not (string-match-p "Verb stems"
+                                (bcat-analysis-user-prompt 9 nil '((38 "ཆོས་ཉིད།" "chos nyid/")) nil)))
+    (bcat-verbs-load nil)
+    (should-not (string-match-p "Verb stems" (bcat-analysis-user-prompt 9 nil segs nil))))
+  (let ((rule (bcat-analysis--words-rule "English")))
+    (should (string-match-p "which stem the form is" rule))
+    (should (string-match-p "V pf\\. (spong ba)" rule))
+    (should-not (string-match-p "'pong" rule))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G
@@ -2751,7 +2778,7 @@ segment's Structure as a line of its own."
   "Carsten 4.11.: „V pf. (brgyud pa) z.B. ist die Wiederholung des
 Verbs nicht redundant?“ — under brgyud pa'i the dictionary form only
 repeats the stem (54 of 99 verbs in the files).  It stays where the
-text has another stem: spangs ('pong ba), gzung ('dzin pa), byas pa
+text has another stem: spangs (spong ba), gzung ('dzin pa), byas pa
 \(byed pa), 'gyur (gyur pa).  The prompt says so; the table drops a
 repeating one."
   (should (string-match-p "dictionary form .*only when" (bcat-analysis--words-rule "English")))
@@ -2760,7 +2787,7 @@ repeating one."
                   ("mi shes" "NEG + V pres. (shes pa)" "NEG + V pres.")
                   ("smra" "V pres. (smra ba) · main verb" "V pres. · main verb")
                   ("'bab" "V pres. ('bab pa) · main verb" "V pres. · main verb")
-                  ("spangs" "V pf. ('pong ba) · main verb" "V pf. ('pong ba) · main verb")
+                  ("spangs" "V pf. (spong ba) · main verb" "V pf. (spong ba) · main verb")
                   ("byas pa" "V pf. (byed pa)" "V pf. (byed pa)")
                   ("bslus par" "V pf. (bslu ba)" "V pf. (bslu ba)")
                   ("'gyur" "V pres./fut. (gyur pa)" "V pres./fut. (gyur pa)")
@@ -2768,8 +2795,8 @@ repeating one."
     (should (equal (nth 2 case) (bcat-analysis--trim-lemma (nth 1 case) (nth 0 case)))))
   (let ((table (bcat-analysis-gloss-table
                 '(((wylie . "brgyud pa'i") (gloss . "transmitted") (function . "V pf. (brgyud pa)"))
-                  ((wylie . "spangs") (gloss . "abandoned") (function . "V pf. ('pong ba)"))))))
-    (should (string-match-p "| V pf\\. +| V pf\\. ('pong ba) |" table)))
+                  ((wylie . "spangs") (gloss . "abandoned") (function . "V pf. (spong ba)"))))))
+    (should (string-match-p "| V pf\\. +| V pf\\. (spong ba) |" table)))
   (let ((out (bcat-analysis-compact-tables "| [[steinert:rtogs par][rtogs par]] |\n| to realise |\n| V inf. (rtogs pa) |")))
     (should (string-match-p "| V inf\\. +|" (car out)))
     (should-not (cdr out))))

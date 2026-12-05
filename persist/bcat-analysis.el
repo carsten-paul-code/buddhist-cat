@@ -48,7 +48,7 @@ cuts a longer one at `bcat-analysis-function-width'.")
   "The rule for the words of a Tibetan segment (glosses in LANG) — one
 wording for the Tibetan analysis and the Tibetan request of a bilingual
 sentence."
-  (format "- words: the segment's words in order, together covering every syllable of its Wylie exactly once. A lexical compound or fixed verb phrase is one word (\"brjod du med pa\"); case and converb particles are words of their own. wylie: exactly as in the given Wylie. gloss: the meaning in THIS context, at most 25 characters, in %s. function: part of speech and syntactic function, compact, at most %d characters — \"N · agent\", \"ADJ · predicate\", \"V pf. ('pong ba) · main verb\", \"DEM · object\", \"NEG + V pf. (byed pa)\"; a case or converb particle gets only its label: ERG, GEN, ABS, TERM, LOC, ABL, COM, DAT, or \"CONV · cond.\" etc.; a verb's dictionary form in parentheses only when the word is another stem than it shows (spangs: \"V pf. ('pong ba)\"), not when it repeats the stem (brgyud pa'i: \"V pf.\"); any further explanation (what it modifies, the kind of clause) belongs in structure."
+  (format "- words: the segment's words in order, together covering every syllable of its Wylie exactly once. A lexical compound or fixed verb phrase is one word (\"brjod du med pa\"); case and converb particles are words of their own. wylie: exactly as in the given Wylie. gloss: the meaning in THIS context, at most 25 characters, in %s. function: part of speech and syntactic function, compact, at most %d characters — \"N · agent\", \"ADJ · predicate\", \"V pf. (spong ba) · main verb\", \"DEM · object\", \"NEG + V pf. (byed pa)\"; a case or converb particle gets only its label: ERG, GEN, ABS, TERM, LOC, ABL, COM, DAT, or \"CONV · cond.\" etc.; a verb's dictionary form in parentheses only when the word is another stem than it shows (spangs: \"V pf. (spong ba)\"), not when it repeats the stem (brgyud pa'i: \"V pf.\"); the stem label says which stem the form is — pres., pf., fut., imp. — by the verb stems the request lists: ston pa and byed pa'i are \"V pres.\", bstan pa \"V pf.\", bsdu ba \"V fut.\" (pa/ba makes no perfect), and a verb whose stems are alike gets a plain \"V\"; any further explanation (what it modifies, the kind of clause) belongs in structure."
           lang bcat-analysis--label-limit))
 
 (defun bcat-analysis--segment-entry (num text &optional wylie translation)
@@ -157,6 +157,21 @@ and the Tibetan request of a bilingual pair."
   (concat (bcat-analysis--tibetan-segment-rules lang) "\n"
           "- grammar: an overview of the whole sentence — verb backbone, clause linkage, agents, elisions.\n"
           (bcat-analysis--sentence-rules lang)))
+
+(defun bcat-analysis--verb-stems-block (wylies)
+  "The paragraph of a Tibetan user prompt with the stems of the verbs in
+WYLIES, the Wylie of its segments, from the table of verb stems
+\(`bcat-verbs-context-lines') — \"\" when the table has none for them.
+5.12.: the tables are set by that table anyway
+\(`bcat-analysis--checked-function'); with the stems in the request the
+texts of the answer say the same.  In the user prompt: it differs by
+sentence, the system prompt stays (the cache)."
+  (let ((lines (and (fboundp 'bcat-verbs-context-lines)
+                    (bcat-verbs-context-lines wylies))))
+    (if lines
+        (concat "\n\nVerb stems (Hill's lexicon) of verbs in this text — label the stem a form is by them:\n"
+                (mapconcat (lambda (l) (concat "- " l)) lines "\n"))
+      "")))
 
 (defun bcat-analysis--references-block (refs)
   "The reference translations REFS ((NAME . TEXT) …) of a user prompt."
@@ -355,6 +370,7 @@ and LECTURES ((NAME . BODY) …) on the sentence for it
            (if verse (format " (%s)" verse) ""))
    (mapconcat (lambda (s) (bcat-analysis--segment-entry (nth 0 s) (nth 1 s) (nth 2 s)))
               segs "\n")
+   (bcat-analysis--verb-stems-block (mapcar (lambda (s) (nth 2 s)) segs))
    (bcat-analysis--references-block refs)
    (bcat-analysis--comparison-block refs lectures)
    (if second (bcat-analysis--second-request second) "")
@@ -573,6 +589,7 @@ BHASYA-SANSKRIT those of the Sanskrit one, to compare it with
    "\n\nTibetan segments:\n"
    (mapconcat (lambda (s) (bcat-analysis--segment-entry (nth 0 s) (nth 1 s) (nth 2 s)))
               tibetan "\n")
+   (bcat-analysis--verb-stems-block (mapcar (lambda (s) (nth 2 s)) tibetan))
    (if (and bhasya bhasya-sanskrit)
        (concat "\n\nBhāṣya on this verse — Sanskrit, to compare (bhasya_difference):\n"
                (string-join bhasya-sanskrit " "))
@@ -1477,7 +1494,7 @@ LANG: the source language, for its exception (`bcat-analysis--layout')."
 (defun bcat-analysis--trim-lemma (fn wylie)
   "FN, the function of the word WYLIE, without a verb's dictionary form
 in parentheses that only repeats the stem the word shows — „V pf.
-\(brgyud pa)“ under brgyud pa'i becomes „V pf.“; „V pf. ('pong ba)“
+\(brgyud pa)“ under brgyud pa'i becomes „V pf.“; „V pf. (spong ba)“
 under spangs stays.  Carsten 4.11.: „ist die Wiederholung des Verbs
 nicht redundant?“ (54 of 99 verbs in the files)."
   (replace-regexp-in-string
@@ -3672,6 +3689,7 @@ yā sā, yat-vakṣyati) change too few letters to show."
 
 (declare-function bcat-sandhi-line "bcat-sandhi" (samhita padapatha &optional lang))
 (declare-function bcat-verbs-check-function "bcat-verbs" (word function &optional lang))
+(declare-function bcat-verbs-context-lines "bcat-verbs" (wylies &optional limit))
 (declare-function bcat-sandhi-unverified "bcat-sandhi" (samhita padapatha))
 
 (defconst bcat-analysis--junction-check-words
