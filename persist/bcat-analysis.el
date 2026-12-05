@@ -931,6 +931,29 @@ member of compound“ — several syllables, so a word all the same."
   (let ((v (alist-get key alist)))
     (if (stringp v) (string-trim v) "")))
 
+(defconst bcat-analysis--shad-tail "\\(?:[ \t]*/\\)+[ \t]*\\'"
+  "The shad(s) at the end of a Wylie line or word.")
+
+(defun bcat-analysis--tibetan-words (words)
+  "WORDS of a Tibetan segment as an answer gives them, as words: the
+shad an answer leaves at the end of a word's Wylie („dang /“, „phyir
+ro/ /“) taken off, a word that is only shad („/“, glossed „line
+break“) dropped.  5.12., MSA IX.64–65: such words did not cover their
+line — it kept the dictionaries' glosses —, the table linked „dang /“
+and „/“ to the dictionary, and the particle was none.  A word without
+a shad (and a Sanskrit word, which has no Wylie) is the same object."
+  (delq nil
+        (mapcar (lambda (w)
+                  (let ((wylie (alist-get 'wylie w)))
+                    (if (not (and (stringp wylie) (string-match bcat-analysis--shad-tail wylie)))
+                        w
+                      (let ((clean (string-trim (substring wylie 0 (match-beginning 0)))))
+                        (unless (string-empty-p clean)
+                          (mapcar (lambda (cell)
+                                    (if (eq (car-safe cell) 'wylie) (cons 'wylie clean) cell))
+                                  w))))))
+                words)))
+
 (define-obsolete-variable-alias 'bcat-analysis-tibetan-table-width
   'bcat-analysis-table-width "5.11.2026")
 
@@ -1439,7 +1462,7 @@ empty gloss by nothing — and the shad after the last.  Carsten 29.10.:
 „die Vokabeln in Klammern beim Text“, so a segment can be translated
 from the verse without turning to its table.  WYLIE unchanged when
 WORDS do not cover its syllables exactly: the text is never altered."
-  (let* ((tail (if (string-match "\\(?:[ \t]*/\\)+[ \t]*\\'" wylie)
+  (let* ((tail (if (string-match bcat-analysis--shad-tail wylie)
                    (match-string 0 wylie)
                  ""))
          (body (substring wylie 0 (- (length wylie) (length tail)))))
@@ -2325,12 +2348,12 @@ its own that says what it is."
            unless (string-empty-p text)
            return `((second-translation . ,text) (second-label . ,label))))
 
-(defun bcat-analysis--glossed (seg c)
+(defun bcat-analysis--glossed (seg words)
   "The glossed Wylie line of the Tibetan segment SEG (rump fields) with
-the words of C, Claude's object for it — whatever the rump had when the
-words do not cover the line."
+WORDS, the words of Claude's object for it — whatever the rump had when
+the words do not cover the line."
   (let* ((wy (alist-get 'wylie seg))
-         (g (and wy (bcat-analysis-glossed-line wy (alist-get 'words c)))))
+         (g (and wy (bcat-analysis-glossed-line wy words))))
     (if (or (null g) (equal g wy))
         (or (alist-get 'glossed seg) wy)
       g)))
@@ -2350,19 +2373,19 @@ named again (`bcat-analysis--full-names')."
            (lambda (seg)
              (let* ((num (alist-get 'num seg))
                     (c (cdr (assoc (if (stringp num) (string-to-number num) num)
-                                   by-num))))
+                                   by-num)))
+                    (words (bcat-analysis--tibetan-words (alist-get 'words c))))
                (if (null c)
                    seg
                  (append
-                  `((glossed . ,(bcat-analysis--glossed seg c))
-                    (gloss-table . ,(bcat-analysis-gloss-table (alist-get 'words c)
-                                                               (alist-get 'uchen seg)))
+                  `((glossed . ,(bcat-analysis--glossed seg words))
+                    (gloss-table . ,(bcat-analysis-gloss-table words (alist-get 'uchen seg)))
                     (translations . ,(bcat-analysis-translations-block
                                       (if (stringp num) (string-to-number num) num) c))
                     (segment-translation . ,(bcat-analysis--field c 'translation))
                     (structure . ,(bcat-analysis--with-overflow
                                    (bcat-analysis--field c 'structure)
-                                   (bcat-analysis--function-overflow (alist-get 'words c) "bo")))
+                                   (bcat-analysis--function-overflow words "bo")))
                     (note . ,(bcat-analysis--field c 'note))
                     (concepts . ,(bcat-analysis--field c 'concepts)))
                   seg))))
@@ -3611,8 +3634,9 @@ request."
               (let ((c (cdr (assoc (bcat-analysis--num ts) by-num))))
                 (if (null c)
                     ts
-                  (append `((gloss-table . ,(bcat-analysis-gloss-table (alist-get 'words c)
-                                                                      (alist-get 'uchen ts)))
+                  (append `((gloss-table . ,(bcat-analysis-gloss-table
+                                             (bcat-analysis--tibetan-words (alist-get 'words c))
+                                             (alist-get 'uchen ts)))
                             (segment-translation . ,(bcat-analysis--field c 'translation)))
                           ts))))
             tibetan)))

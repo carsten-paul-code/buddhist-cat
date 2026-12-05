@@ -1176,6 +1176,47 @@ its link and its gloss whatever its function begins with."
                            "sgrib pa [obscurations] spangs [abandoned] / /")
                    (bcat-analysis-glossed-line "nyon mongs shes bya'i sgrib pa spangs/ /" words)))))
 
+(ert-deftest bcat-analysis-words-without-shad ()
+  "5.12., MSA IX.64–65 (Sthiramati 1888–1934, the verse IX.65 in
+Tibetan): the answer gave the last word of a line with its shad —
+„dang /“, „phyir ro/ /“ — or the shad as a word of its own („/“,
+glossed „line break“, PUNCT).  Such words did not cover their line, so
+it kept the dictionaries' glosses (28 of 54 lines of the commentary:
+„ro [(1) taste; flavor(2)…]“); the table linked „dang /“ and „/“ to
+the dictionary, and the particle was no particle any more.  The shad is
+no part of a word, and no word."
+  (let* ((base '((segments ((num . 1) (uchen . "སྐྱེ་བ་སྟོན་པ་དང་།")
+                            (wylie . "skye ba ston pa dang /")
+                            (glossed . "skye ba [birth; production…] ston pa [verb: indicate; teach…] dang [COM] /"))
+                           ((num . 2) (uchen . "ཡིན་པའི་ཕྱིར་རོ། །")
+                            (wylie . "yin pa'i phyir ro/ /")
+                            (glossed . "yin pa'i phyir [because it is…] ro [(1) taste; flavor(2)…] / /")))))
+         (parsed '((segments ((num . 1)
+                              (words ((wylie . "skye ba ston pa") (gloss . "displaying birth")
+                                      (function . "V · verbal noun"))
+                                     ((wylie . "dang /") (gloss . "and") (function . "COM"))))
+                             ((num . 2)
+                              (words ((wylie . "yin pa'i") (gloss . "being") (function . "COP"))
+                                     ((wylie . "phyir ro/ /") (gloss . "because") (function . "PART · causal"))
+                                     ((wylie . "/") (gloss . "line break") (function . "PUNCT")))))))
+         (segs (alist-get 'segments (bcat-analysis-context base parsed))))
+    ;; the lines carry the answer's glosses, the particle its label
+    (should (equal "skye ba ston pa [displaying birth] dang [COM] /" (alist-get 'glossed (nth 0 segs))))
+    (should (equal "yin pa'i [being] phyir ro [because] / /" (alist-get 'glossed (nth 1 segs))))
+    ;; the tables: no shad in a word, no column for the shad, the particle without a link
+    (dolist (seg segs)
+      (should-not (string-match-p "/\\]\\|line break\\|PUNCT" (alist-get 'gloss-table seg))))
+    (should (string-match-p "| dang +|" (alist-get 'gloss-table (nth 0 segs))))
+    (should (string-match-p (regexp-quote "[[steinert:phyir ro][phyir ro]]")
+                            (alist-get 'gloss-table (nth 1 segs))))
+    ;; the Tibetan of a bilingual sentence (the answer of the Tibetan request)
+    (let ((table (alist-get 'gloss-table
+                            (car (bcat-analysis--tibetan-answered
+                                  '(((num . 2) (uchen . "ཡིན་པའི་ཕྱིར་རོ། །") (wylie . "yin pa'i phyir ro/ /")))
+                                  parsed)))))
+      (should (string-match-p (regexp-quote "[[steinert:phyir ro][phyir ro]]") table))
+      (should-not (string-match-p "/\\]\\|line break\\|PUNCT" table)))))
+
 (ert-deftest bcat-analysis-gloss-table-cells ()
   "Particles (function = a case or converb label) get no dictionary
 link; a long gloss is cut to the table budget; a `|' in a cell is
