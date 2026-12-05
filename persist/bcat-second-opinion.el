@@ -132,6 +132,15 @@ or nil."
                     (match-beginning 0)
                   end))))))
 
+(defun bcat-second-opinion-in-p (text)
+  "Non-nil when the sentence file TEXT has a second opinion under
+Translations compared."
+  (let ((compared (bcat-second-opinion--compared-bounds text)))
+    (and compared
+         (bcat-second-opinion--block-bounds text bcat-second-opinion--headings
+                                            (car compared) (cdr compared))
+         t)))
+
 (defun bcat-second-opinion-ambiguities-in (text)
   "The lines of the ambiguities the analysis in TEXT names (its
 *** Ambiguities / Mehrdeutigkeiten under Translations compared), or nil."
@@ -565,7 +574,13 @@ sentence FILE (C-c u Z).  Returns non-nil when the request was queued."
 just written into FILE names ambiguities, ask `bcat-second-opinion-model'
 blind (`bcat-second-opinion-auto') — never when that model is the CAT's
 own, never for a fixture in the temp folder.  The export of FILE waits
-for the answer.  Returns non-nil when asked; never signals."
+for the answer.  Returns non-nil when asked; never signals.
+5.12. (MSA IX.65): never when FILE has its second opinion
+\(`bcat-second-opinion-in-p') — the hook also runs after a landing that
+left the analysis as it was (an alignment of references added by hand,
+DharmaMitra fetched later), and Fable was asked again on the same
+places, its answer giving way.  A new analysis is written without the
+block; by hand it is asked again with C-u C-c u Z."
   (condition-case err
       (progn
         (require 'tibetan-discussion-paper)
@@ -573,9 +588,11 @@ for the answer.  Returns non-nil when asked; never signals."
         (when (and bcat-second-opinion-auto
                    (bcat-sentence-file-p file)
                    (not (tibetan-discussion-paper--temp-source-p file))
-                   (not (eq (bcat-model) (intern bcat-second-opinion-model)))
-                   (bcat-second-opinion-places (bcat-sentence--text file)))
-          (bcat-second-opinion-request file 'auto)))
+                   (not (eq (bcat-model) (intern bcat-second-opinion-model))))
+          (let ((text (bcat-sentence--text file)))
+            (and (not (bcat-second-opinion-in-p text))
+                 (bcat-second-opinion-places text)
+                 (bcat-second-opinion-request file 'auto)))))
     (error (message "Zweite Meinung (%s): %s" (file-name-nondirectory file) (error-message-string err))
            nil)))
 

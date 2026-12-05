@@ -2592,5 +2592,48 @@ hand is still found, and a short name that is a reference of its own
         (bcat-sentence--add-compared file "Lindtner 1981 (engl.)" "Inexpressible and invisible.")
         (should (equal '("Lindtner 1981 (engl.)") (mapcar #'car (bcat-sentence--unaligned file))))))))
 
+(ert-deftest bcat-sentence-second-opinion-once-per-analysis ()
+  "C-c u G through the fetch (MSA IX.65, 5.12.): the analysis names an
+ambiguity — Fable is asked blind, once.  A reference added by hand
+afterwards is placed by ONE alignment request; Fable is not asked again
+for an analysis that has its second opinion.  C-u C-c u G writes a new
+analysis: without the block of the old one, and asked about anew."
+  (require 'bcat-second-opinion)
+  (bcat-sentence-test--with-source
+    (bcat-sentence-test--create src)
+    (let* ((file (tibetan-sentence--filepath 9 folder src))
+           (analysis (replace-regexp-in-string
+                      (regexp-quote " \"comparison\": \"\"}")
+                      (concat " \"comparison\": \"\", \"ambiguities\": [{\"passage\": \"/bltar med pa/\","
+                              " \"segment\": 38, \"readings\": [\"‘invisible’\", \"‘not to be looked at’\"],"
+                              " \"chosen\": \"‘invisible’\", \"why\": \"The parallel has adraṣṭavya.\"}]}")
+                      bcat-sentence-test--answer t t))
+           (bcat-model "claude-opus-5-5") (bcat-second-opinion-model "claude-fable-5-2")
+           (bcat-second-opinion-auto t))
+      (bcat-sentence-test--with-stubs
+          (lambda (kind)
+            (pcase kind
+              ("second-opinion"
+               "{\"opinions\": [{\"place\": 1, \"choice\": 1, \"reading\": \"\", \"sense\": \"invisible\", \"reason\": \"As the parallel.\"}]}")
+              ("bcat-align" "{\"segments\": []}")
+              (_ analysis)))
+        (add-hook 'bcat-sentence-after-fetch-functions #'bcat-second-opinion-after-fetch)
+        (cl-letf (((symbol-function 'tibetan-discussion-paper--temp-source-p) #'ignore)
+                  ((symbol-function 'bcat-export-after-fetch) #'ignore))
+          (clrhash bcat-second-opinion--pending)
+          (bcat-sentence-test--fetch src)
+          (should (equal '("second-opinion" "bcat-analysis") kinds))
+          (should (string-match-p "^\\*\\*\\* Second opinion" (bcat-sentence-test--file-text src)))
+          ;; a reference added by hand: ONE alignment request, no more
+          (bcat-sentence--add-compared file "Ruegg 1981" "Unsayable and unseen.")
+          (bcat-sentence-test--fetch src)
+          (should (equal '("bcat-align" "second-opinion" "bcat-analysis") kinds))
+          (should (string-match-p "^\\*\\*\\* Second opinion" (bcat-sentence-test--file-text src)))
+          ;; a new analysis: asked about anew
+          (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+            (tibetan-cascade-fetch (list :source src :sent-nums '(9) :label "Satz 9") t))
+          (should (equal '("second-opinion" "bcat-analysis") (seq-take kinds 2)))
+          (should (= 5 submits)))))))
+
 (provide 'bcat-sentence-test)
 ;;; bcat-sentence-test.el ends here

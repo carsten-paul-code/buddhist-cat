@@ -342,6 +342,42 @@ request."
       (let ((bcat-model "claude-opus-5-5") (bcat-second-opinion-auto t))
         (should-not (bcat-second-opinion-after-fetch file))))))
 
+(ert-deftest bcat-second-opinion-not-again-on-the-same-analysis ()
+  "MSA IX.65, 5.12. (dry run of C-c u G on a copy): the verse's file had
+its second opinion; an alignment request landed — nothing of the
+analysis anew — and Fable would have been asked blind again on the same
+places, its first answer giving way.  The second opinion that stands in
+the file is the opinion on its analysis: after a fetch it is asked only
+when the file has none.  A new analysis is written without the block,
+so it is asked about; by hand the opinion can be asked again as before
+\(C-u C-c u Z)."
+  (bcat-second-opinion-test--with-file file
+    (let ((sent 0) (land nil))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit)
+                 (lambda (_kind _f _prompts l &optional _fail) (cl-incf sent) (setq land l) t))
+                ((symbol-function 'bcat-export-after-fetch) #'ignore)
+                ((symbol-function 'bcat-second-opinion--language) (lambda (_f) "English"))
+                ((symbol-function 'bcat-second-opinion--language-code) (lambda (_f) "en")))
+        (let ((bcat-model "claude-opus-5-5") (bcat-second-opinion-model "claude-fable-5-2")
+              (bcat-second-opinion-auto t))
+          (should (bcat-second-opinion-after-fetch file))
+          (funcall land file bcat-second-opinion-test--answer)
+          (should (= 1 sent))
+          ;; a landing that left the analysis as it was
+          (let ((before (bcat-second-opinion-test--read file)))
+            (should-not (bcat-second-opinion-after-fetch file))
+            (should (= 1 sent))
+            (should-not (bcat-second-opinion-pending-p file))
+            (should (equal before (bcat-second-opinion-test--read file))))
+          ;; by hand: again, as before
+          (should (bcat-second-opinion-request file 'manual))
+          (should (= 2 sent))
+          (funcall land file bcat-second-opinion-test--answer)
+          ;; a new analysis has no second opinion yet
+          (with-temp-file file (insert bcat-second-opinion-test--file))
+          (should (bcat-second-opinion-after-fetch file))
+          (should (= 3 sent)))))))
+
 (ert-deftest bcat-second-opinion-command-reviews ()
   "C-c u Z („Fable fragen“) in a sentence file: a review of the analysis
 — also when it names ambiguities (those went blind after the fetch); the
