@@ -1437,6 +1437,19 @@ order gives the same.  nil for a text without * Text."
                                    (funcall part bcat-sentence--overview-heading "overview"
                                             (concat (car overview) "\n"))))))))
 
+(declare-function bcat-handout-file-sigla "bcat-handout" (file &optional lang))
+
+(defun bcat-export--print-sigla (file text)
+  "TEXT — the „Worum es geht“ of the sentence FILE — for print: what it
+says of the translations under the sigla of the document, like the
+handout of the same passage (`bcat-handout-file-sigla'; 5.12., MSA
+IX.64–65: the condensed named T, D, P, L beside a handout under Th, Dh,
+Pa, Lé).  TEXT itself for nil, for a commentary document, and wherever
+the handout leaves the sigla.  The file keeps the fetch's."
+  (if (and text file (require 'bcat-handout nil t))
+      (funcall (bcat-handout-file-sigla file) text)
+    text))
+
 (defun bcat-export-views (file)
   "The views of the sentence FILE (`bcat-export-view'): (:view TEXT
 :overview TEXT :lectures TEXT :lecturer NAME) — the reading PDF
@@ -1462,6 +1475,12 @@ a pdf template.  A commentary document: `bcat-export-commentary-views'."
                              ;; 16.11.: „Prüfen:“ in the PDF as in the file
                              (bcat-analysis-with-padapatha-checks (plist-get read :context))
                              template))
+                   ;; 5.12.: „Worum es geht“ under the sigla of the document
+                   (context (if (bcat-export--filled-p (alist-get 'overview context))
+                                (cons (cons 'overview
+                                            (bcat-export--print-sigla file (alist-get 'overview context)))
+                                      context)
+                              context))
                    (lectures (alist-get 'lectures context)))
               (list :view (bcat-template-render-named name context (plist-get read :source))
                     :overview (and (bcat-export--filled-p (alist-get 'overview context))
@@ -1870,10 +1889,13 @@ pa (XI.15–16)“, „Phywa pa Einleitung (XI.15–20)“."
 the bhāṣya is analysed in a sentence file of its own
 \(`bcat-dossier-files', :bhasya — since 4.12. the sentence pair of a
 verse's bhāṣya, `bcat-sentence-bhasya-pair-p'), without the drawer of a
-generated one's mark; nil without such a file and while it has none."
+generated one's mark, under the sigla of its document
+\(`bcat-export--print-sigla'); nil without such a file and while it has
+none."
   (let ((file (and (fboundp 'bcat-dossier-files)
                    (plist-get (bcat-dossier-files lead) :bhasya))))
-    (and file (car (bcat-sentence--overview (bcat-sentence--text file))))))
+    (and file (bcat-export--print-sigla
+               file (car (bcat-sentence--overview (bcat-sentence--text file)))))))
 
 (defun bcat-export--condensed-text (lead)
   "The condensed of the verse file LEAD as org text (Carsten 22.11.:
@@ -1901,7 +1923,9 @@ documents stand as before."
                                (tibetan-sentence--source-file-from-analysis doc))))
                 (bcat-export--verse-documents lead)))
          (parts (append
-                 (and own (list (list "Vers" "condensed-verse" (car own))))
+                 (and own (list (list "Vers" "condensed-verse"
+                                      ;; 5.12.: print — the sigla of the document
+                                      (bcat-export--print-sigla lead (car own)))))
                  (and bhasya (list (list "Bhāṣya" "condensed-bhasya" bhasya)))
                  (cl-loop for doc in docs
                           for overview = (bcat-sentence--overview (bcat-commentary-doc-text doc))

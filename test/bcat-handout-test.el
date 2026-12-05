@@ -1194,6 +1194,49 @@ point is in the sigla of its points; the file keeps the fetch's."
         (should-not (string-match-p "— T: \\|T's " text)))
       (should (string-match-p "— T: „the reflection" (with-temp-buffer (insert-file-contents file) (buffer-string)))))))
 
+(ert-deftest bcat-handout-condensed-in-the-sigla-of-the-document ()
+  "5.12., review of MSA IX.64–65 (the sigla, what was left): the
+questions of „Worum es geht“ name the translations by the sigla of the
+fetch — IX.64: „die Übersetzungen T, D, P folgen der Konjektur, L und
+Lé der überlieferten Lesart“ —, and the condensed printed them so,
+beside a handout under the sigla of the document (L the edition Lévi
+1907 there, D the Derge print).  The condensed is print like the
+handout: what it says of the translations stands under the sigla of the
+document, by the lists of the file's points
+\(`bcat-handout-file-sigla'); so does „Worum es geht“ as a PDF of its
+own.  The file keeps the fetch's."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (let ((file (tibetan-sentence--filepath 36 folder src))
+          (coding-system-for-write 'utf-8-unix))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (re-search-forward "^\\*Thurman 2004:\\* .*\n")
+        (insert "\n*** Discussion points\n**** <<point-1>>1. /candrabimbam/ (⟦92⟧)\n"
+                "- T :: „the reflection of the moon“\n- C :: „the image of the moon“\n\n"
+                "*T — doubtful:* /bimba/ is the disc.\n")
+        (write-region nil nil file nil 'silent))
+      (bcat-sentence-test--put-overview
+       file "* Text"
+       (concat "*Fragen:*\n- Scheibe oder Spiegelbild?"
+               " (Die Übersetzungen divergieren: T sagt „reflection“, C „image“.)"))
+      (with-temp-buffer
+        (insert-file-contents src)
+        (insert "#+TIBETAN_SIGLA: siglen.org\n")
+        (write-region nil nil src nil 'silent))
+      (with-temp-file (expand-file-name "siglen.org" (file-name-directory src))
+        (insert "#+CAT_SIGLUM: Th = Thurman 2004\n- Th :: Thurman 2004\n"))
+      (let ((text (bcat-export--condensed-text file)))
+        (should (string-match-p "divergieren: Th sagt „reflection“, C „image“" text))
+        (should-not (string-match-p "divergieren: T sagt" text)))
+      (let ((text (plist-get (bcat-export-views file) :overview)))
+        (should (string-match-p "divergieren: Th sagt „reflection“, C „image“" text))
+        (should-not (string-match-p "divergieren: T sagt" text)))
+      (should (string-match-p "divergieren: T sagt"
+                              (with-temp-buffer (insert-file-contents file) (buffer-string)))))))
+
 (ert-deftest bcat-handout-particles-in-italics ()
   "3.12. (IX.64 p. 15: =la=, ~she na~ in Structure stood in typewriter
 type): the handout asks the export for italics — its particles like its

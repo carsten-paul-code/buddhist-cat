@@ -649,6 +649,39 @@ when FILE is no sentence file of a template."
                           (bcat-analysis-with-padapatha-checks (plist-get read :context) lang)
                           template)))))))
 
+(defun bcat-handout--sigla-printer (parts renamed source)
+  "A function of a text that names the readings of a sentence's points
+for the discussion — „Discuss:“ at a segment, the decisions, a question
+of „Worum es geht“ —, giving it under the sigla of its document
+\(`bcat-handout--print-sigla'): PARTS the comparison of the sentence
+file (`bcat-handout-comparison'), whose lists say whether the sigla are
+the fetch's; RENAMED and SOURCE as there."
+  (lambda (text)
+    (bcat-handout--print-sigla text (plist-get parts :names) renamed source
+                               (plist-get parts :compared))))
+
+(defun bcat-handout-file-sigla (file &optional lang)
+  "A function of a text for the sentence FILE: the text — prose that
+names the translations by the sigla of FILE's fetch — under the sigla of
+its document, as the handout prints the points of FILE
+\(`bcat-handout--sigla-printer').  5.12., review of MSA IX.64–65: the
+questions of „Worum es geht“ stood in the condensed as „die
+Übersetzungen T, D, P folgen der Konjektur, L und Lé der überlieferten
+Lesart“ beside a handout under Th, Dh, Pa, Lé, Lé-e.  The text itself
+where FILE is no sentence file of a template (a commentary document
+compares no translations) — and wherever the handout leaves the sigla
+\(no sigla of the document, lists that are not the fetch's)."
+  (let* ((lang (or lang "en"))
+         (read (bcat-handout--file-context file lang)))
+    (if (not read)
+        #'identity
+      (let* ((source (plist-get read :source))
+             (parts (bcat-handout-comparison (alist-get 'comparison (plist-get read :context)) lang))
+             (refs (bcat-handout--references
+                    (bcat-sentence--references (tibetan-sentence--sent-id-from-filename file) source)
+                    parts)))
+        (bcat-handout--sigla-printer parts (plist-get refs :renamed) source)))))
+
 (defun bcat-handout--sanskrit-p (template)
   "Non-nil when a sentence file of TEMPLATE is led by its Sanskrit."
   (member template '("sanskrit" "bilingual")))
@@ -934,13 +967,8 @@ FILE is no sentence file of a template."
              ;; what names the readings of a point — „Discuss:“ at a
              ;; segment, the decisions — under the sigla of its points:
              ;; this file's, the other file's
-             (sigla (lambda (text)
-                      (bcat-handout--print-sigla text (plist-get parts :names) renamed source
-                                                 (plist-get parts :compared))))
-             (psigla (lambda (text)
-                       (bcat-handout--print-sigla text (plist-get pparts :names) prenamed
-                                                  (plist-get partner :source)
-                                                  (plist-get pparts :compared))))
+             (sigla (bcat-handout--sigla-printer parts renamed source))
+             (psigla (bcat-handout--sigla-printer pparts prenamed (plist-get partner :source)))
              (decisions (funcall sigla (bcat-dossier--filled (alist-get 'decisions ctx))))
              (compared (string-join
                         (delq nil (list decisions
