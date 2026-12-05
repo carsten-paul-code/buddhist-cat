@@ -35,6 +35,10 @@
 ;;     stand under the sigla of the document (its sigla file: Lé = Lévi
 ;;     1911, L the edition), not the fetch's — only in print
 ;;     (`bcat-handout--print-sigla').
+;;     After the translation of the Tibetan (4.12.): a hint where
+;;     Sanskrit and Tibetan differ in CONTENT — what the fetch says in
+;;     `substantive_difference' (the bhāṣya: `bhasya_difference'); none
+;;     where it names none.  What differs in form stays in Part 2.
 ;;     Last in a unit of Part 1 (4.12., after reading msa-IX.64.pdf): its
 ;;     „Key concepts“ — the concepts the files note at the segments, each
 ;;     once per unit (`bcat-handout-key-concepts'); in Part 2 the same
@@ -125,6 +129,7 @@ the target language of the source (#+TIBETAN_TARGET_LANG)."
      (translation . "Translation")
      (translation-sanskrit . "Translation of the Sanskrit")
      (translation-tibetan . "Translation of the Tibetan")
+     (differ . "Sanskrit and Tibetan differ")
      (translations . "Translations")
      (proposed . "Proposed translation")
      (references . "Reference translations")
@@ -153,6 +158,7 @@ the target language of the source (#+TIBETAN_TARGET_LANG)."
      (translation . "Übersetzung")
      (translation-sanskrit . "Übersetzung des Sanskrit")
      (translation-tibetan . "Übersetzung des Tibetischen")
+     (differ . "Sanskrit und Tibetisch weichen ab")
      (translations . "Übersetzungen")
      (proposed . "Übersetzungsvorschlag")
      (references . "Referenzübersetzungen")
@@ -824,6 +830,18 @@ have (*Deutsch:* …) as a paragraph after it."
         (format "%s\n\n*%s:* %s" translation (alist-get 'second-label context) second)
       translation)))
 
+(defun bcat-handout--differ (key ctx pctx)
+  "The hint of Part 1 where Sanskrit and Tibetan differ in content
+\(Carsten 4.12., after reading msa-IX.64.pdf: „mahāmāya“ against „thabs
+chen“ — the reader is told at the text, after the translation of the
+Tibetan, not only in the analysis): what the Tibetan answer of the fetch
+says under KEY (`substantive-difference' of the sentence,
+`bhasya-difference' of the bhāṣya below a verse) in the fields of the
+file, CTX, or of the other file of its pair, PCTX — both carry it.  nil
+where the fetch names none, or the files are of before: no hint."
+  (or (bcat-dossier--filled (alist-get key pctx))
+      (bcat-dossier--filled (alist-get key ctx))))
+
 (defun bcat-handout--sentence-unit (file lang no title prefix)
   "The unit NO of the sentence FILE — the Sanskrit file of a pair, or a
 file of one language — in LANG, under TITLE; PREFIX before the names of
@@ -832,6 +850,7 @@ heading, id (uNO), title (TITLE, for the bar), the blocks of Part 1
 \(its text — a verse in its lines, sanskrit and tibetan; prose as a
 whole, running-devanagari, running-iast, running-uchen, running-wylie:
 `bcat-handout--verse-p' —, sanskrit-translation, tibetan-translation,
+differ — where the two differ in content, `bcat-handout--differ' —,
 proposal, references, compared — under the sigla of its document,
 `bcat-handout--print-sigla' —,
 later-commentary, concepts — `bcat-handout-key-concepts') and
@@ -942,6 +961,7 @@ FILE is no sentence file of a template."
                                        'tibetan 'running-uchen 'running-wylie)
           (tibetan-translation
            . ,(if lead-skt tib-translation (bcat-handout--with-second tib-translation ctx)))
+          (differ . ,(bcat-handout--differ 'substantive-difference ctx pctx))
           (proposal . ,proposal)
           (references . ,(plist-get refs :verse))
           (bhasya-references . ,(plist-get refs :bhasya))
@@ -1250,8 +1270,9 @@ documents `bhasya-docs'; `bcat-handout--running'), else as a whole too,
 with the translation of the Tibetan,
 once the Tibetan file has one of its own (a fetch since 3.12.; before,
 it carried the translation of the Sanskrit word for word — not shown a
-second time) —; Part 2 the hint of the verse's analysis and the
-documents' analysis."
+second time) —, and where the two bhāṣyas differ in content
+\(`bcat-handout--differ', 4.12.); Part 2 the hint of the verse's
+analysis and the documents' analysis."
   (when (alist-get 'bhasya-p ctx)
     (let* ((docs (alist-get 'bhasya-docs dossier))
            (translation (bcat-dossier--filled (alist-get 'bhasya-translation ctx)))
@@ -1275,6 +1296,7 @@ documents' analysis."
           . ,(and (not items) tibetan-translation
                   (not (bcat-handout--same-text-p tibetan-translation translation))
                   tibetan-translation))
+         (differ . ,(bcat-handout--differ 'bhasya-difference ctx pctx))
          (before . ,(and hint (format "*%s:* %s" (bcat-handout-label 'hint lang) hint))))))))
 
 (defun bcat-handout--share-references (first bhasya)

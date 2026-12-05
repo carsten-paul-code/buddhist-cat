@@ -1301,6 +1301,74 @@ not shown a second time."
     (should-not (string-match-p "Now the fifth verse" tib))))
 
 ;; ----------------------------------------------------------------------------
+;; Where Sanskrit and Tibetan differ in content (4.12.)
+;; ----------------------------------------------------------------------------
+
+(defun bcat-handout-test--differ-text (tibetan-answer &optional lang)
+  "The handout text (in LANG) of the MSA fixture's verse IX.16, fetched
+with a Sanskrit answer that translates the bhāṣya and TIBETAN-ANSWER."
+  (bcat-commentary-test--with-msa
+    (let ((sa (replace-regexp-in-string
+               "\"bhasya_hint\": "
+               "\"bhasya_translation\": \"Now the fifth verse: by this fifth one …\", \"bhasya_hint\": "
+               bcat-commentary-test--verse-answer-sa t t)))
+      (bcat-sentence-test--with-stubs
+          (lambda (kind)
+            (cond ((equal kind "bcat-tibetan") tibetan-answer)
+                  ((string-prefix-p "bcat-commentary" kind) bcat-commentary-test--answer-16)
+                  (t sa)))
+        (bcat-sentence-test--fetch-n src 36))
+      (let ((bcat-handout-language (or lang bcat-handout-language)))
+        (plist-get (bcat-handout-text (tibetan-sentence--filepath 36 folder src)) :text)))))
+
+(ert-deftest bcat-handout-says-where-sanskrit-and-tibetan-differ ()
+  "Carsten 4.12. (after reading msa-IX.64.pdf): in Part 1, after the
+translation of the Tibetan, a short hint where Sanskrit and Tibetan
+differ in content (IX.64 /mahāmāya/ against /thabs chen/) — what the
+fetch says in `substantive_difference', for the bhāṣya in
+`bhasya_difference'; en „Sanskrit and Tibetan differ“, de „Sanskrit und
+Tibetisch weichen ab“.  No hint where the fetch names none; none at a
+commentary (it has no Sanskrit); none in Part 2 (the formal differences
+stay there)."
+  (let* ((verse-d "The Sanskrit speaks of the image (/bimba/) of the Buddha, the Tibetan of his body (/sku/).")
+         (bhasya-d "The Tibetan bhāṣya leaves out /pañcamena/.")
+         (bo (replace-regexp-in-string
+              "\"rendering\": "
+              (format (concat "\"bhasya_translation\": \"This fifth one establishes by an example …\", "
+                              "\"substantive_difference\": \"%s\", \"bhasya_difference\": \"%s\", \"rendering\": ")
+                      verse-d bhasya-d)
+              bcat-commentary-test--verse-answer-bo t t))
+         (text (bcat-handout-test--differ-text bo))
+         (part1 (bcat-handout-test--between text "^\\* Reading$" "^\\* "))
+         (part2 (bcat-handout-test--between text "^\\* Philological analysis$" "^\\* "))
+         (verse (bcat-handout-test--between part1 "^\\*\\* 1 Verse" "^\\*\\* "))
+         (bhasya (bcat-handout-test--between part1 "^\\*\\* 2 Bhāṣya" "^\\*\\* "))
+         (comm (bcat-handout-test--between part1 "^\\*\\* 3 Sthiramati" "^\\*\\* ")))
+    ;; the verse: in its Tibetan, right after the translation of the Tibetan
+    (should (string-match-p
+             (regexp-quote (concat "*Translation of the Tibetan:* t\n\n"
+                                   "*Sanskrit and Tibetan differ:* " verse-d "\n\n"))
+             (bcat-handout-test--between verse "^\\*\\*\\* Tibetan$" "^\\*\\*\\* ")))
+    ;; the bhāṣya: likewise
+    (should (string-match-p
+             (regexp-quote (concat "*Translation of the Tibetan:* This fifth one establishes by an example …\n\n"
+                                   "*Sanskrit and Tibetan differ:* " bhasya-d "\n\n"))
+             (bcat-handout-test--between bhasya "^\\*\\*\\* Tibetan$" "^\\*\\*\\* ")))
+    ;; each once, in Part 1 only
+    (should (= 2 (bcat-handout-test--count "Sanskrit and Tibetan differ" text)))
+    (should-not (string-match-p "differ:" comm))
+    (should-not (string-match-p "differ:\\|of his body (/sku/)\\|leaves out /pañcamena/" part2))
+    (should (bcat-handout-test--targets-resolve text))
+    ;; German
+    (let ((de (bcat-handout-test--differ-text bo "de")))
+      (should (string-match-p (regexp-quote (concat "*Sanskrit und Tibetisch weichen ab:* " verse-d "\n")) de))
+      (should (= 2 (bcat-handout-test--count "Sanskrit und Tibetisch weichen ab" de)))
+      (should-not (string-match-p "Sanskrit and Tibetan differ" de))))
+  ;; the fetch names none: no hint
+  (should-not (string-match-p "differ"
+                              (bcat-handout-test--differ-text bcat-commentary-test--verse-answer-bo))))
+
+;; ----------------------------------------------------------------------------
 ;; Later commentaries on a verse (Shenga, Mipham)
 ;; ----------------------------------------------------------------------------
 

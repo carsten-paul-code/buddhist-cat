@@ -23,7 +23,13 @@ Teil 1 „Reading“, je Einheit (units: Vers/Text → Bhāṣya → Kommentar):
       (running-wylie), Übersetzung des Tibetischen
       (tibetan-translation) —, alle drei mit einem neuen Absatz an
       derselben Stelle: wo der Kommentar eine Verszeile aufnimmt (Runde
-      5).  Der Ort im Blockdruck steht klein in der
+      5).  Nach der Übersetzung des Tibetischen ein kurzer HINWEIS, wo
+      Sanskrit und Tibetisch INHALTLICH abweichen (differ; Carsten
+      4.12., nach der Lektüre von msa-IX.64.pdf: mahāmāya gegen thabs
+      chen) — was der Abruf dazu sagt (substantive_difference, beim
+      Bhāṣya bhasya_difference); nennt er nichts, steht nichts da.
+      Formales (Wortstellung, aufgelöste Komposita) bleibt in Teil 2.
+      Der Ort im Blockdruck steht klein in der
       Zeile, wo die Foliozeile wechselt (\bcatfolio, „[D137b1]“; das
       Modul setzt die Marken).  Die Sätze mit ihren Nummern hat Teil 2;
   *** Translations — erst danach, als eigener Unterpunkt: Proposed
@@ -158,6 +164,10 @@ article als Vorspann im Absatz: „Reference translations Thurman 2004:
 *{{l-translation-tibetan}}:* {{tibetan-translation}}
 
 {{/tibetan-translation}}
+{{#differ}}
+*{{l-differ}}:* {{differ}}
+
+{{/differ}}
 {{/tibetan-p}}
 {{#translations-p}}
 #+LATEX: \bcatneed{6}
