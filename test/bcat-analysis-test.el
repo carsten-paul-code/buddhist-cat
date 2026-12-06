@@ -1027,6 +1027,16 @@ wording the tool reports in an answer
                           (bcat-commentary-system-prompt "en")))
       (should-not (bcat-analysis-self-corrections `((note . ,prompt)))))))
 
+(ert-deftest bcat-analysis-sanskrit-prompt-names-the-gerundive ()
+  "6.12. (Neuabruf MSA IX.64/65): of the participles the forms rule named
+one, „bhūte kṛdanta (ppp., kta)“ — and the answers began the gerundives
+veditavyaḥ and vijñeyaḥ with that name.  The rule gives the present
+participle and the gerundive their names beside it."
+  (let ((prompt (bcat-analysis-sanskrit-system-prompt "en")))
+    (should (string-match-p (regexp-quote "\"bhūte kṛdanta (ppp., kta)\"") prompt))
+    (should (string-match-p (regexp-quote "\"vartamāne kṛdanta (pres. p., śatṛ)\"") prompt))
+    (should (string-match-p (regexp-quote "\"kṛtya (gerundive, tavya)\"") prompt))))
+
 ;; --- the stem of a verb by the table of verb stems (5.12.) ---
 
 (defconst bcat-analysis-test--verb-rows
