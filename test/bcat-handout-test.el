@@ -1281,6 +1281,51 @@ heading.  nil without such a file, and when it has no text."
           (should-not (bcat-handout-sigla nil)))
       (delete-directory dir t))))
 
+(ert-deftest bcat-handout-sigla-name-the-own-translation ()
+  "6.12. (Prüfung MSA IX.64/65, Runde 2): „C“ stands throughout the
+comparison of a handout — „Better: … (Dh, Pa, C)“, „C, Pa, Lé-e“ — for
+the translation the handout itself gives, and the list of sigla at its
+end did not have it (the sentence file says „Sigla: C = …“ above its
+table; the handout prints the document's list instead).  For a handout
+— a language is given — the list of a document that declares sigla for
+the comparison names C too, in the handout's language, after its last
+entry; a list that has C itself stays as written, and so does one
+without sigla for the comparison."
+  (let* ((dir (file-name-as-directory (make-temp-file "bcat-sigla-" t)))
+         (src (expand-file-name "Sanskrit/msa-cat.org" dir))
+         (list (expand-file-name "Resources/siglen.org" dir))
+         (coding-system-for-write 'utf-8-unix))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "Sanskrit" dir) t)
+          (make-directory (expand-file-name "Resources" dir) t)
+          (with-temp-file src (insert "#+TITLE: MSA\n#+TIBETAN_SIGLA: ../Resources/siglen.org\n\n* Text\n"))
+          (with-temp-file list
+            (insert "#+TITLE: Sigla\n#+CAT_SIGLUM: Th = Thurman 2004\n\n"
+                    "*Editions*\n- L :: Lévi, Sylvain (1907).\n\n"
+                    "*Translations*\n- Th :: Thurman, Robert (2004).\n"))
+          (should (equal (concat "*Editions*\n- L :: Lévi, Sylvain (1907).\n\n"
+                                 "*Translations*\n- Th :: Thurman, Robert (2004).\n"
+                                 "- C :: The translation of this handout.")
+                         (bcat-handout-sigla src "en")))
+          (should (string-suffix-p "\n- C :: Die Übersetzung dieses Handouts." (bcat-handout-sigla src "de")))
+          ;; the list as written, for who asks without a language
+          (should (string-suffix-p "- Th :: Thurman, Robert (2004)." (bcat-handout-sigla src)))
+          ;; after a paragraph: a list of its own
+          (with-temp-file list
+            (insert "#+CAT_SIGLUM: Th = Thurman 2004\n\n- Th :: Thurman, Robert (2004).\n\nAll else by name.\n"))
+          (should (string-suffix-p "All else by name.\n\n- C :: The translation of this handout."
+                                   (bcat-handout-sigla src "en")))
+          ;; C in the list already: as written
+          (with-temp-file list
+            (insert "#+CAT_SIGLUM: Th = Thurman 2004\n\n- C :: Our class translation.\n- Th :: Thurman, Robert (2004).\n"))
+          (should (equal "- C :: Our class translation.\n- Th :: Thurman, Robert (2004)."
+                         (bcat-handout-sigla src "en")))
+          ;; no sigla for the comparison: no C
+          (with-temp-file list (insert "*Editions*\n- L :: Lévi, Sylvain (1907).\n"))
+          (should (equal "*Editions*\n- L :: Lévi, Sylvain (1907)." (bcat-handout-sigla src "en"))))
+      (delete-directory dir t))))
+
 (ert-deftest bcat-handout-sigla-at-the-end ()
   "Carsten 3.12. (through the MSA session): the list of sigla stands at
 the end of the handout in two parts — after Part 2 and, where there are

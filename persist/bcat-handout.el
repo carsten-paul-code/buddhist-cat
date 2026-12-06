@@ -154,7 +154,7 @@ the target language of the source (#+TIBETAN_TARGET_LANG)."
      (lecture-note . "The passages cited above; the whole lecture on this sentence is a document of its own.")
      (notes . "Notes")
      (working-translation . "Working translation") (my-notes . "My notes")
-     (sigla . "Sigla"))
+     (sigla . "Sigla") (own-siglum . "The translation of this handout."))
     ("de"
      (reading . "Lektüre") (analysis . "Philologische Detailanalyse")
      (analysis-short . "Analyse")
@@ -183,7 +183,7 @@ the target language of the source (#+TIBETAN_TARGET_LANG)."
      (lecture-note . "Die oben zitierten Stellen; der ganze Vortrag zu diesem Satz ist ein eigenes Dokument.")
      (notes . "Notizen")
      (working-translation . "Arbeitsübersetzung") (my-notes . "Meine Notizen")
-     (sigla . "Siglen")))
+     (sigla . "Siglen") (own-siglum . "Die Übersetzung dieses Handouts.")))
   "Every fixed label of the handout, by language — the same keys in each.
 A language without words of its own reads the English ones.")
 
@@ -1306,7 +1306,7 @@ wide is shrunk to the line."
 ;; The list of sigla
 ;; ----------------------------------------------------------------------------
 
-(defun bcat-handout-sigla (source)
+(defun bcat-handout-sigla (source &optional lang)
   "The list of sigla of the document of SOURCE for the end of its
 handout, or nil: the body of the file SOURCE names with #+TIBETAN_SIGLA:
 — org as it was written, keyword and comment lines dropped (the
@@ -1314,10 +1314,22 @@ handout, or nil: the body of the file SOURCE names with #+TIBETAN_SIGLA:
 handout reads it (`tibetan-handout--sigla-text'; Carsten 3.12., Runde
 6).  A heading in it stands one level down, under the handout's own
 „Sigla“.  nil when SOURCE names no such file, it is not there, or it
-has no text."
+has no text.
+With LANG — for a handout in that language —, the list of a document
+that declares sigla for the comparison (#+CAT_SIGLUM:) names C too, the
+translation the handout itself gives, after its last entry: the
+comparison prints it with the others („Better: … (Dh, Pa, C)“), and
+the list did not have it (6.12., Prüfung MSA IX.64/65, Runde 2).  A
+list that has C stays as written."
   (require 'tibetan-handout)
   (let* ((rel (and source (bcat-sentence--header-value source "TIBETAN_SIGLA")))
-         (body (and rel (tibetan-handout--sigla-text source (list :sigla rel)))))
+         (body (and rel (tibetan-handout--sigla-text source (list :sigla rel))))
+         (own (and body lang (bcat-sentence-sigla source))))
+    (when (and (plist-get own :declared) (not (member "C" (plist-get own :reserved))))
+      (setq body (concat body
+                         ;; after an entry in its list, else a list of its own
+                         (if (string-match-p "\\(?:\\`\\|\n\\)[ \t]*[-+][ \t].*\\'" body) "\n" "\n\n")
+                         "- C :: " (bcat-handout-label 'own-siglum lang))))
     (and body (bcat-dossier--demote body))))
 
 ;; ----------------------------------------------------------------------------
@@ -1560,7 +1572,7 @@ sentence file of a template."
                                                     dossier-notes))
                                     "\n\n"))
              (working (bcat-dossier--filled (alist-get 'working-translation ctx)))
-             (sigla (bcat-handout-sigla source))
+             (sigla (bcat-handout-sigla source lang))
              ;; from what the units note, not from a list per unit: the
              ;; merged text of one does not merge again with another's
              (concept-entries (bcat-handout-key-concept-entries
