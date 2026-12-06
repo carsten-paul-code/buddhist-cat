@@ -1012,6 +1012,21 @@ in one wording."
                           (bcat-commentary-system-prompt "en")))
       (should (string-match-p rule prompt)))))
 
+(ert-deftest bcat-analysis-prompts-show-no-self-correction ()
+  "6.12. (Neuabruf MSA IX.64/65): the rule against self-corrections quoted
+one — „bhūte kṛdanta — actually gdv.“ — and three of the four Sanskrit
+answers wrote exactly that at their gerundive (veditavyaḥ twice,
+vijñeyaḥ; before the rule: one of four).  No prompt shows the model a
+wording the tool reports in an answer
+\(`bcat-analysis--self-correction-regexp')."
+  (require 'bcat-commentary)
+  (let ((case-fold-search t))
+    (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                          (bcat-analysis-sanskrit-system-prompt "en")
+                          (bcat-analysis-tibetan-system-prompt "en" t)
+                          (bcat-commentary-system-prompt "en")))
+      (should-not (bcat-analysis-self-corrections `((note . ,prompt)))))))
+
 ;; --- the stem of a verb by the table of verb stems (5.12.) ---
 
 (defconst bcat-analysis-test--verb-rows
