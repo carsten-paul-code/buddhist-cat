@@ -615,6 +615,225 @@ po gnyis pa'i rten“ is left to Claude."
     (should (equal '((1783 460 . free) (1786 460 . free) (1790 461 . free) (1795 459))
                    lemmata))))
 
+;; --- A half-verse quoted in lines of its own (6.12., second review of IX.65) --
+
+(defconst bcat-commentary-test--padas-65
+  '((504 . "sku gsum dag gis sangs rgyas kyi/ /")
+    (505 . "sku bsdus par ni shes bya ste/ /")
+    (506 . "sku gsum dag gis rang gzhan gyi/ /")
+    (507 . "don 'di rten dang bcas par bstan/ /"))
+  "MSA IX.65 in D4026, its four pādas.")
+
+(defconst bcat-commentary-test--segments-65
+  '((1896 . "ston pa'o/ /")
+    (1897 . "sangs rgyas sku yang bsdu ba ni/ /")
+    (1898 . "sku gsum du yang shes par bya/ /")
+    (1899 . "zhes bya ba la/")
+    (1900 . "sangs rgyas rnams kyi sku ni mdor bsdu na rnam pa gsum du shes par bya ste/")
+    (1906 . "bdag dang gzhan don gnas bcas pa/ /")
+    (1907 . "sku gsum dag gis shin tu gnas/ /")
+    (1908 . "zhes bya ba la/"))
+  "Sthiramati on MSA IX.65 (D4034): the verse as D4034 has it, in two
+half-verses, and what stands around them.")
+
+(defmacro bcat-commentary-test--with-sdud (&rest body)
+  "BODY with Hill's table knowing one verb: sdud, bsdus, bsdu, sdus."
+  (declare (indent 0))
+  `(cl-letf (((symbol-function 'bcat-verbs-forms)
+              (lambda (form) (and (member form '("sdud" "bsdus" "bsdu" "sdus"))
+                                  '((:lemma "sdud"))))))
+     ,@body))
+
+(ert-deftest bcat-commentary-half-verse-in-lines-of-its-own ()
+  "6.12.2026, second review of MSA IX.65 (Werkzeug 6): D4034 carries a
+translation of the verse of its own, and the lemma lines set it against
+D4026 line by line — „sangs rgyas sku yang bsdu ba ni“ against 504 „sku
+gsum dag gis sangs rgyas kyi“, „sku gsum du yang shes par bya“ against
+505 „sku bsdus par ni shes bya ste“, each „not verbatim“.  The two
+translations divide the words of the half-verse otherwise over its two
+lines: /sku gsum/ of the second line stands in 504, /bsdu ba/ of the
+first in 505 (bsdus, the same verb).  Two free quotations in segments
+that follow each other, of the two pādas of one half-verse, one with a
+word of the other's pāda: both are the lemma of both lines."
+  (bcat-commentary-test--with-sdud
+    (should (equal '((1897 504 free 505) (1898 505 free 504)
+                     (1906 506 free 507) (1907 507 free 506))
+                   (bcat-commentary-divided
+                    '((1897 504 . free) (1898 505 . free) (1906 506 . free) (1907 507 . free))
+                    bcat-commentary-test--segments-65
+                    (list bcat-commentary-test--padas-65))))
+    ;; whichever line Claude named for which
+    (should (equal '((1897 505 free 504) (1898 504 free 505))
+                   (bcat-commentary-divided
+                    '((1897 505 . free) (1898 504 . free))
+                    bcat-commentary-test--segments-65
+                    (list bcat-commentary-test--padas-65))))))
+
+(ert-deftest bcat-commentary-divided-leaves-the-other-lemmata ()
+  "What is no half-verse quoted in two lines of its own stays: a free
+quotation alone (MSA IX.64, „rtag tu mya ngan 'das ston pa“ for 496: the
+words of that pāda in another order), a pair one of which gives its
+pāda's wording, two free quotations that do not follow each other, two
+of pādas that make no half-verse (505 and 506), a pair without a word of
+the other line — and a verse of three lines has no pairs."
+  (bcat-commentary-test--with-sdud
+    (let ((padas-64 '((495 . "bzo dang skye dang byang chub che/ /")
+                      (496 . "mya ngan 'das pa rtag ston pas/ /")
+                      (497 . "sangs rgyas sprul pa'i sku 'di ni/ /")
+                      (498 . "rnam par grol ba'i thabs chen no/ /")))
+          (segments-64 '((1883 . "bzo dang skye dang byang chub che/ /")
+                         (1884 . "rtag tu mya ngan 'das ston pa/ /")
+                         (1885 . "sangs rgyas sprul pa'i sku 'di ni/ /")
+                         (1886 . "rnam par grol ba'i thabs chen po/ /"))))
+      (dolist (lemmata '(((1883 495) (1884 496 . free) (1885 497) (1886 498))
+                         ;; both free, but each line keeps to its own pāda's words
+                         ((1883 495 . free) (1884 496 . free))))
+        (should (equal lemmata
+                       (bcat-commentary-divided lemmata segments-64 (list padas-64))))))
+    (dolist (lemmata '(;; the second gives its pāda's wording
+                       ((1897 504 . free) (1898 505))
+                       ;; not one after the other
+                       ((1897 504 . free) (1900 505 . free))
+                       ;; 505 and 506: second and third line
+                       ((1897 505 . free) (1898 506 . free))))
+      (should (equal lemmata
+                     (bcat-commentary-divided lemmata bcat-commentary-test--segments-65
+                                              (list bcat-commentary-test--padas-65)))))
+    ;; three lines: no half-verses
+    (should (equal '((1897 504 . free) (1898 505 . free))
+                   (bcat-commentary-divided
+                    '((1897 504 . free) (1898 505 . free))
+                    bcat-commentary-test--segments-65
+                    (list (butlast bcat-commentary-test--padas-65)))))))
+
+(ert-deftest bcat-commentary-divided-only-lines-of-verse ()
+  "A sentence of prose that takes up the words of two pādas is no line
+of verse (the bhāṣya on MSA XI.15, segments 360–361 — found when the
+step was tried on the documents there are, 6.12.): the two lines of a
+half-verse quoted in lines of its own are about as long as its pādas.
+D4034 on IX.63 is such a pair: „gnyis la“ stands in its first line, in
+D4026's second."
+  (bcat-commentary-test--with-sdud
+    (let ((lemmata '((360 357 . free) (361 358 . free))))
+      (should (equal lemmata
+                     (bcat-commentary-divided
+                      lemmata
+                      '((360 . "ji ltar sgyu ma de la sgyu ma byas pa rta dang glang po che dang gser la sogs pa'i gzugs de'i ngo bor snang ba de bzhin du yang dag pa ma yin pa'i kun tu rtog pa de la gnyis su 'khrul pa gzung ba dang /")
+                        (361 . "'dzin pa nyid du snang ba kun brtags pa'i ngo bo nyid kyi rnam par rig par bya'o/ /"))
+                      '(((355 . "ji ltar sgyu ma de bzhin du/ /")
+                         (356 . "yang dag ma yin kun rtog brjod/ /")
+                         (357 . "sgyu ma byas pa ji lta bar/ /")
+                         (358 . "de bzhin gnyis su 'khrul pa brjod/ /")))))))
+    (should (equal '((1869 487 free 488) (1870 488 free 487))
+                   (bcat-commentary-divided
+                    '((1869 487 . free) (1870 488 . free))
+                    '((1869 . "gnyis la don gnyis phun sum tshogs/ /")
+                      (1870 . "rnam pa kun du rab tu gnas/ /"))
+                    '(((485 . "sangs rgyas sprul pa dpag med pa/ /")
+                       (486 . "sprul pa'i skur ni 'dod pa ste/ /")
+                       (487 . "don gnyis phun sum tshogs pa ni/ /")
+                       (488 . "rnam pa thams cad gnyis la gnas/ /"))))))))
+
+(ert-deftest bcat-commentary-lemma-line-of-a-divided-half-verse ()
+  "The lemma line of such a quotation names both pādas, the lower first,
+each with its link, and says how they are quoted — in the name of the
+witness or the commentator like every free quotation."
+  (should (equal "not verbatim, the two lines divided otherwise"
+                 (bcat-commentary-reading-text '(free 505) '("D4034" . t))))
+  (should (equal "in his own wording, the two lines divided otherwise"
+                 (bcat-commentary-reading-text '(free 505) '("Phywa pa"))))
+  (bcat-commentary-test--with-msa
+    (bcat-commentary-test--with-siglum csrc "D4034")
+    (let* ((doc (bcat-sentence-ensure-file 259 csrc))
+           (section (bcat-commentary--doc-section doc csrc))
+           (verses (bcat-commentary--verses section src csrc))
+           (reader (bcat-commentary--reader csrc)))
+      (dolist (hit '((140 free 139) (139 free 140)))
+        (let ((line (bcat-commentary--lemma-line hit verses src doc reader)))
+          (should (string-match-p
+                   (concat "\\`verse, \\[\\[file:[^]]+::Segment 139\\]\\[Tib\\. 139\\]\\]"
+                           "–\\[\\[file:[^]]+::Segment 140\\]\\[140\\]\\]"
+                           ".* — not verbatim, the two lines divided otherwise\\'")
+                   line))))
+      ;; a lemma of one pāda as before
+      (should (string-match-p "\\`verse, \\[\\[file:[^]]+::Segment 140\\]\\[Tib\\. 140\\]\\] — not verbatim\\'"
+                              (bcat-commentary--lemma-line '(140 . free) verses src doc reader))))))
+
+(ert-deftest bcat-commentary-lemmata-go-through-divided ()
+  "Both ways to the lemmata of a Section tell the divided half-verses:
+the tool's own (C-c u A) and Claude's with the tool's (C-c u G) — each
+hands `bcat-commentary-divided' the Section's segments and the pādas
+verse by verse, the verse that follows included."
+  (bcat-commentary-test--with-msa
+    (let ((seen '()))
+      (cl-letf (((symbol-function 'bcat-commentary-divided)
+                 (lambda (lemmata wylies groups)
+                   (push (list wylies groups) seen)
+                   (cons '(0 0 . divided) lemmata))))
+        (should (equal '(0 0 . divided) (car (bcat-commentary-lemmata-for "Section IX.15" csrc))))
+        (should (equal '(0 0 . divided)
+                       (car (bcat-commentary--lemmata "Section IX.15" csrc '((segments . nil))))))
+        (should (= 2 (length seen)))
+        (dolist (call seen)
+          (should (equal (bcat-commentary--segment-wylies "Section IX.15" csrc) (nth 0 call)))
+          ;; verse by verse: the verse of IX.15, then IX.16 that follows
+          (should (equal (append (bcat-commentary--padas
+                                  (bcat-commentary--verses "Section IX.15" src csrc) src)
+                                 (bcat-commentary--padas
+                                  (bcat-commentary--following-verses "Section IX.15" src csrc) src))
+                         (apply #'append (nth 1 call))))
+          (should (= 2 (length (nth 1 call)))))))))
+
+(ert-deftest bcat-commentary-redivided ()
+  "C-c u L, the text: the lemma line of a segment that ends in a free
+reading is given the line of today where there is one (a function of the
+segment); a line that states a reading, a line already told, a segment
+the function has nothing for stay.  The text itself when nothing
+changes."
+  (let* ((old (concat "*** Segment 1897\n*Lemma:* verse, [[file:a.org::Segment 504][Tib. 504]] (Skt. [[file:b.org::Segment 309][309]]) — not verbatim\n\n"
+                      "*** Segment 1898\n*Lemma:* verse, [[file:a.org::Segment 505][Tib. 505]] — in his own wording\n\n"
+                      "*** Segment 1884\n*Lemma:* verse, [[file:a.org::Segment 496][Tib. 496]] — not verbatim\n\n"
+                      "*** Segment 1886\n*Lemma:* verse, [[file:a.org::Segment 498][Tib. 498]] — D4034 reads /po/ for /no/\n"))
+         (asked '())
+         (line-of (lambda (seg)
+                    (push seg asked)
+                    (and (memq seg '(1897 1898 1886)) (format "verse, NEW %d" seg))))
+         (new (bcat-commentary-redivided old line-of)))
+    (should (equal (concat "*** Segment 1897\n*Lemma:* verse, NEW 1897\n\n"
+                           "*** Segment 1898\n*Lemma:* verse, NEW 1898\n\n"
+                           "*** Segment 1884\n*Lemma:* verse, [[file:a.org::Segment 496][Tib. 496]] — not verbatim\n\n"
+                           "*** Segment 1886\n*Lemma:* verse, [[file:a.org::Segment 498][Tib. 498]] — D4034 reads /po/ for /no/\n")
+                   new))
+    ;; only the lines that end in a free reading are asked about
+    (should (equal '(1884 1898 1897) asked))
+    (let ((same "*** Segment 1\n*Lemma:* verse, Tib. 5 — verbatim\n"))
+      (should (eq same (bcat-commentary-redivided same (lambda (_seg) "x")))))))
+
+(ert-deftest bcat-commentary-relabelled-keeps-the-divided ()
+  "A lemma line of a divided half-verse changes hands like every free
+quotation (`bcat-commentary-relabelled'): „in his own wording, the two
+lines divided otherwise“ of a commentary kept in translation becomes
+„not verbatim, …“."
+  (let ((old "*** Segment 7\n*Lemma:* verse, Tib. 504–505 — in his own wording, the two lines divided otherwise\n"))
+    (should (equal "*** Segment 7\n*Lemma:* verse, Tib. 504–505 — not verbatim, the two lines divided otherwise\n"
+                   (bcat-commentary-relabelled old '("D4034" . t))))))
+
+(ert-deftest bcat-commentary-relayout-tells-the-divided-half-verses ()
+  "C-c u L on a commentary document hands its text to
+`bcat-commentary-redivided' with a function of the segment — no request."
+  (bcat-commentary-test--with-msa
+    (let ((doc (bcat-sentence-ensure-file 259 csrc))
+          (seen nil) (fired nil))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (setq fired t)))
+                ((symbol-function 'bcat-commentary-redivided)
+                 (lambda (text line-of)
+                   (setq seen (and (functionp line-of) (string-match-p "^\\*Lemma:\\* " text) t))
+                   (concat text "# redivided\n"))))
+        (bcat-relayout-file doc)
+        (should seen)
+        (should-not fired)
+        (should (string-match-p "^# redivided$" (bcat-sentence-test--text-of doc)))))))
+
 ;; --- The verse that follows (5.12., review of MSA IX.64/65, cause 6) --------
 
 (ert-deftest bcat-commentary-following-verse ()

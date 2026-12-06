@@ -35,6 +35,8 @@
 (declare-function tibetan-sentence--filepath "tibetan-sentence-persist" (sent-num &optional folder source-file))
 (declare-function tibetan-sentence--source-file-from-analysis "tibetan-sentence-persist" (analysis-file))
 (declare-function bcat-zettel-link-document "bcat-zettel" (text &optional source-file))
+(declare-function tibetan-handout--quote-function-p "tibetan-handout" (syl))
+(declare-function bcat-verbs-forms "bcat-verbs" (form))
 
 ;; ----------------------------------------------------------------------------
 ;; Lemmata
@@ -195,13 +197,120 @@ stand in many a sentence — Claude sees the verse in the request)."
                   (when hit (push (cons (car seg) hit) out))))
     (nreverse out)))
 
+(defun bcat-commentary--free-p (readings)
+  "Non-nil when READINGS of a lemma say a free quotation: `free', or
+\(free PADA) — a line of a half-verse quoted in lines of its own
+\(`bcat-commentary-divided')."
+  (or (eq readings 'free) (eq (car-safe readings) 'free)))
+
+(defun bcat-commentary--same-word-p (a b)
+  "Non-nil when the syllables A and B are one word: the same syllable,
+or two stems of one verb in Hill's table (bsdu ba, bsdus pa)."
+  (or (equal a b)
+      (let ((verbs (and (fboundp 'bcat-verbs-forms)
+                        (mapcar (lambda (e) (plist-get e :lemma)) (bcat-verbs-forms a)))))
+        (and verbs
+             (cl-intersection verbs
+                              (mapcar (lambda (e) (plist-get e :lemma)) (bcat-verbs-forms b))
+                              :test #'equal)
+             t))))
+
+(defun bcat-commentary--word-of-the-other-line-p (lemma own other)
+  "Non-nil when the quoted line LEMMA holds a word of the pāda OTHER
+that the pāda OWN — the line it is the lemma of — lacks (all three:
+lists of syllables).  Only words that carry content count
+\(`tibetan-handout--quote-function-p': no particle, no nominaliser, no
+quote marker), each word once: what OWN has is taken away first."
+  (require 'tibetan-handout)
+  (let ((rest (cl-remove-if #'tibetan-handout--quote-function-p lemma)))
+    (dolist (v own)
+      (setq rest (cl-remove v rest :test #'bcat-commentary--same-word-p :count 1)))
+    (and (cl-some (lambda (r) (cl-member r other :test #'bcat-commentary--same-word-p)) rest)
+         t)))
+
+(defun bcat-commentary--partner (pada groups)
+  "The pāda that makes a half-verse with the pāda PADA (its number): in
+PADA's verse — GROUPS, the pādas ((NUM . WYLIE) …) verse by verse — the
+second line to the first, the fourth to the third, and back; (NUM .
+WYLIE).  nil for a verse with an odd number of lines and for a pāda of
+no group."
+  (cl-loop for group in groups
+           for i = (cl-position pada group :key #'car)
+           when i return (and (cl-evenp (length group)) (nth (logxor i 1) group))))
+
+(defun bcat-commentary-divided (lemmata wylies groups)
+  "LEMMATA ((SEG PADA . READINGS) …) with the half-verses told that the
+commentary quotes in lines of its own.  6.12.2026, second review of MSA
+IX.65: D4034 carries a translation of the verse of its own — „sangs
+rgyas sku yang bsdu ba ni / sku gsum du yang shes par bya“ for D4026's
+„sku gsum dag gis sangs rgyas kyi / sku bsdus par ni shes bya ste“ —,
+and the lemma lines set its first line against pāda 504 and its second
+against 505, „not verbatim“ each: line against line, where the two
+translations divide the words of the half-verse otherwise over its
+lines.  Two free quotations in segments that follow each other (WYLIES:
+the Section's segments ((NUM . WYLIE) …) in order) whose pādas make one
+half-verse (`bcat-commentary--partner' in GROUPS), each about as long
+as its pāda (half to one and a half times its syllables — a line of
+verse, not a sentence of prose that takes up the verse's words: the
+bhāṣya on XI.15), one of them with a word of the other's pāda that its
+own lacks (`bcat-commentary--word-of-the-other-line-p'): each gets
+READINGS (free PARTNER) — the lemma of both lines.  Every other lemma
+stays as it is."
+  (let* ((order (mapcar #'car wylies))
+         (pada-syllables (lambda (pada)
+                           (bcat-commentary--syllables
+                            (cdr (cl-some (lambda (group) (assq pada group)) groups)))))
+         (line-syllables (lambda (a)
+                           (bcat-commentary--strip-quote
+                            (bcat-commentary--syllables (cdr (assq (car a) wylies))))))
+         (line-p
+          ;; a free quotation about as long as its pāda: a line of verse,
+          ;; no sentence of prose that takes up the verse's words
+          (lambda (a)
+            (and (eq (cddr a) 'free)
+                 (let ((n (length (funcall line-syllables a)))
+                       (m (length (funcall pada-syllables (cadr a)))))
+                   (and (> m 0) (<= (* 2 m) (* 4 n)) (<= (* 2 n) (* 3 m)))))))
+         (pair-of
+          ;; the lemma that with A quotes a half-verse in two lines
+          (lambda (a)
+            (and (funcall line-p a)
+                 (let ((partner (bcat-commentary--partner (cadr a) groups))
+                       (pos (cl-position (car a) order)))
+                   (and partner pos
+                        (cl-find-if (lambda (b)
+                                      (and (funcall line-p b)
+                                           (eql (cadr b) (car partner))
+                                           (let ((q (cl-position (car b) order)))
+                                             (and q (= 1 (abs (- q pos)))))))
+                                    lemmata))))))
+         (crossing
+          ;; A's line with a word of B's pāda
+          (lambda (a b)
+            (bcat-commentary--word-of-the-other-line-p
+             (funcall line-syllables a)
+             (funcall pada-syllables (cadr a))
+             (funcall pada-syllables (cadr b))))))
+    (mapcar (lambda (a)
+              (let ((b (funcall pair-of a)))
+                (if (and b (or (funcall crossing a b) (funcall crossing b a)))
+                    (list (car a) (cadr a) 'free (cadr b))
+                  a)))
+            lemmata)))
+
 (defconst bcat-commentary--free-readings '("in his own wording" "not verbatim")
   "A free quotation as the *Lemma:* lines say it — of a commentator, of
 a witness (`bcat-commentary-reading-text').")
 
+(defconst bcat-commentary--divided-reading "the two lines divided otherwise"
+  "What the *Lemma:* line of a half-verse quoted in lines of its own adds
+to the free reading (`bcat-commentary-divided').")
+
 (defun bcat-commentary-reading-text (readings &optional reader)
   "READINGS of a lemma as text: „verbatim“ without any; for a free
-quotation (`free') „in his own wording“, of a witness „not verbatim“;
+quotation (`free') „in his own wording“, of a witness „not verbatim“ —
+of a half-verse quoted in lines of its own ((free PADA),
+`bcat-commentary-divided') with „, the two lines divided otherwise“;
 else who reads what for the verse's wording.  READER (NAME . WITNESS,
 `bcat-commentary--reader') is who: the commentator — or the witness the
 commentary source names (5.12., review of MSA IX.64: „Sthiramati reads
@@ -210,8 +319,11 @@ commentary kept in Tibetan translation — the wording is its
 translators')."
   (cond
    ((null readings) "verbatim")
-   ((eq readings 'free) (if (cdr reader) (nth 1 bcat-commentary--free-readings)
-                          (nth 0 bcat-commentary--free-readings)))
+   ((bcat-commentary--free-p readings)
+    (concat (if (cdr reader) (nth 1 bcat-commentary--free-readings)
+              (nth 0 bcat-commentary--free-readings))
+            ;; (free PADA): a line of a half-verse quoted in lines of its own
+            (if (consp readings) (concat ", " bcat-commentary--divided-reading) "")))
    (t
     (concat (if (car reader) (concat (car reader) " ") "")
             (mapconcat (lambda (r)
@@ -233,6 +345,11 @@ name.  TEXT itself when nothing changes.  C-c u L."
       (let* ((beg (match-beginning 1)) (end (match-end 1))
              (tail (match-string 1 text))
              (new (cond ((member tail bcat-commentary--free-readings) free)
+                        ;; „in his own wording, the two lines divided otherwise“
+                        ((cl-some (lambda (f)
+                                    (and (string-prefix-p (concat f ", ") tail)
+                                         (concat free (substring tail (length f)))))
+                                  bcat-commentary--free-readings))
                         ((string-match "\\`\\(?:[^/]*? \\)?\\(\\(?:reads\\|adds\\|omits\\) /.*\\)\\'" tail)
                          (concat (if (car reader) (concat (car reader) " ") "") (match-string 1 tail)))
                         (t tail))))
@@ -276,6 +393,55 @@ a fetch was the only way to a line found anew.  C-c u L."
               (push (substring text from beg) out)
               (push new out)
               (setq from tail-end changed t))))
+        (setq pos end)))
+    (if (not changed)
+        text
+      (push (substring text from) out)
+      (apply #'concat (nreverse out)))))
+
+(defun bcat-commentary--line-lemmata (text)
+  "The lemmata the *Lemma:* lines of a commentary document's TEXT state,
+as far as `bcat-commentary-divided' asks: ((SEG PADA . READINGS) …) —
+READINGS `free' for a line that names one pāda and ends in a free
+reading, else nil."
+  (let ((case-fold-search nil) (pos 0) (out '()))
+    (while (string-match "^\\*\\*\\* Segment \\([0-9]+\\)\\(?:[ \t][^\n]*\\)?$" text pos)
+      (let* ((seg (string-to-number (match-string 1 text)))
+             (start (match-end 0))
+             (end (if (string-match "^\\*\\{1,3\\} " text start) (match-beginning 0) (length text))))
+        (when (and (string-match "^\\*Lemma:\\* [^\n]*?Tib\\. \\([0-9]+\\)[^\n]* — \\([^\n]*\\)$" text start)
+                   (< (match-beginning 0) end))
+          (push (cons seg (cons (string-to-number (match-string 1 text))
+                                (and (member (match-string 2 text) bcat-commentary--free-readings)
+                                     'free)))
+                out))
+        (setq pos end)))
+    (nreverse out)))
+
+(defun bcat-commentary-redivided (text line-of)
+  "TEXT of a commentary document with the half-verses told that it
+quotes in lines of its own (`bcat-commentary-divided') — a document
+written before 6.12. sets each of the two lines against one pāda, „not
+verbatim“.  A *Lemma:* line that ends in a free reading is given what
+LINE-OF has for its segment: the line of today (what follows „*Lemma:*
+“, `bcat-commentary--lemma-line'), or nil — it stays.  A line that
+states a reading, and one told already, is not asked about.  TEXT
+itself when nothing changes.  C-c u L."
+  (let ((case-fold-search nil) (pos 0) (from 0) (out '()) (changed nil))
+    (while (string-match "^\\*\\*\\* Segment \\([0-9]+\\)\\(?:[ \t][^\n]*\\)?$" text pos)
+      (let* ((seg (string-to-number (match-string 1 text)))
+             (start (match-end 0))
+             (end (if (string-match "^\\*\\{1,3\\} " text start) (match-beginning 0) (length text))))
+        (when (and (string-match "^\\*Lemma:\\* \\([^\n]* — \\([^\n]*\\)\\)$" text start)
+                   (< (match-beginning 0) end))
+          (let* ((beg (match-beginning 1)) (line-end (match-end 1))
+                 (old (match-string 1 text))
+                 (new (and (member (match-string 2 text) bcat-commentary--free-readings)
+                           (funcall line-of seg))))
+            (when (and new (not (equal new old)))
+              (push (substring text from beg) out)
+              (push new out)
+              (setq from line-end changed t))))
         (setq pos end)))
     (if (not changed)
         text
@@ -504,11 +670,17 @@ of LEAD."
   (delq nil (mapcar (lambda (v) (bcat-sentence--parallel-sentence (plist-get v :sent-num) lead))
                     verses)))
 
+(defun bcat-commentary--pada-groups (verses lead)
+  "The Tibetan pādas of the Sanskrit VERSES of LEAD, verse by verse:
+\(((NUM . WYLIE) …) …)."
+  (mapcar (lambda (tv)
+            (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
+                    (plist-get tv :segs)))
+          (bcat-commentary--tibetan-verses verses lead)))
+
 (defun bcat-commentary--padas (verses lead)
   "The Tibetan pādas ((NUM . WYLIE) …) of the Sanskrit VERSES of LEAD."
-  (cl-loop for tv in (bcat-commentary--tibetan-verses verses lead)
-           append (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
-                          (plist-get tv :segs))))
+  (apply #'append (bcat-commentary--pada-groups verses lead)))
 
 (defun bcat-commentary--tibetan-bhasya (verses lead)
   "The Tibetan bhāṣya of the Sanskrit VERSES of LEAD, Wylie strings."
@@ -587,9 +759,9 @@ analysis against the other layers (`bcat-analysis--layers-rule')."
                                     append (funcall numbered
                                                     (bcat-commentary--segment-wylies section source))))))))))
 
-(defun bcat-commentary-lemmata-for (section commentary-source)
-  "The lemmata the tool finds in the commentary SECTION:
-\((SEG PADA . READINGS) …), see `bcat-commentary-lemmata'."
+(defun bcat-commentary--own-lemmata (section commentary-source)
+  "The lemmata the tool finds in the commentary SECTION, segment by
+segment: ((SEG PADA . READINGS) …), see `bcat-commentary-lemmata'."
   (let* ((lead (bcat-commentary-lead commentary-source))
          (verses (bcat-commentary--verses section lead commentary-source)))
     (bcat-commentary-lemmata
@@ -598,6 +770,27 @@ analysis against the other layers (`bcat-analysis--layers-rule')."
      (bcat-commentary--tibetan-bhasya verses lead)
      (bcat-commentary--padas
       (bcat-commentary--following-verses section lead commentary-source) lead))))
+
+(defun bcat-commentary--divided-in (section commentary-source lemmata)
+  "LEMMATA of the commentary SECTION through `bcat-commentary-divided':
+with its segments and the pādas, verse by verse, of the verses it covers
+and of the verse that follows."
+  (let ((lead (bcat-commentary-lead commentary-source)))
+    (bcat-commentary-divided
+     lemmata
+     (bcat-commentary--segment-wylies section commentary-source)
+     (append (bcat-commentary--pada-groups
+              (bcat-commentary--verses section lead commentary-source) lead)
+             (bcat-commentary--pada-groups
+              (bcat-commentary--following-verses section lead commentary-source) lead)))))
+
+(defun bcat-commentary-lemmata-for (section commentary-source)
+  "The lemmata the tool finds in the commentary SECTION:
+\((SEG PADA . READINGS) …) — `bcat-commentary-lemmata', and the
+half-verses quoted in lines of their own told
+\(`bcat-commentary-divided')."
+  (bcat-commentary--divided-in section commentary-source
+                               (bcat-commentary--own-lemmata section commentary-source)))
 
 (defun bcat-commentary--pada-file (pada verses lead)
   "The Tibetan verse file that holds the pāda PADA of the Sanskrit
@@ -633,11 +826,15 @@ language of the verse; WITNESS nil)."
   "The *Lemma:* text of a segment of the commentary document DOC from
 HIT (PADA . READINGS): the pāda with a link into its Tibetan verse file
 \(and the Sanskrit segment, once known), how it is read there — by
-READER (`bcat-commentary--reader').  FOLLOWING: the verses that follow
+READER (`bcat-commentary--reader').  For a line of a half-verse quoted
+in lines of its own (READINGS (free PADA), `bcat-commentary-divided')
+both pādas, „Tib. 504–505“.  FOLLOWING: the verses that follow
 VERSES (`bcat-commentary--following-verses') — a pāda of theirs is
 named as the following verse's („following verse (MSA IX.66), …“), with
 the link once that verse has its Tibetan file."
-  (let* ((pada (car hit))
+  (let* ((other (and (eq (car-safe (cdr hit)) 'free) (cadr (cdr hit))))
+         ;; (free PADA): the two lines of a half-verse, the lower first
+         (pada (if other (min (car hit) other) (car hit)))
          (of (lambda (vs)
                (cl-find-if (lambda (v)
                              (assq pada (plist-get (bcat-sentence--parallel-sentence
@@ -657,6 +854,12 @@ the link once that verse has its Tibetan file."
             (if (car where)
                 (format "[[file:%s::Segment %d][Tib. %d]]" (bcat-commentary--rel (car where) doc) pada pada)
               (format "Tib. %d" pada))
+            (cond ((null other) "")
+                  ((car where)
+                   (let ((second (max (car hit) other)))
+                     (format "–[[file:%s::Segment %d][%d]]"
+                             (bcat-commentary--rel (car where) doc) second second)))
+                  (t (format "–%d" (max (car hit) other))))
             (if (and (cdr where) skt-file)
                 (format " (Skt. [[file:%s::Segment %d][%d]])"
                         (bcat-commentary--rel skt-file doc) (cdr where) (cdr where))
@@ -990,6 +1193,32 @@ document whose lemma lines state no reading costs nothing."
              (hit (and wylie line (bcat-commentary-lemma wylie (list line)))))
         (and hit (cons t (cdr hit)))))))
 
+(defun bcat-commentary--redivider (text doc commentary-source)
+  "A function of a segment for `bcat-commentary-redivided' on TEXT of
+the commentary document DOC of COMMENTARY-SOURCE: the lemma line of
+today (`bcat-commentary--lemma-line') when the segment, with the one
+before or after it, quotes a half-verse in lines of its own
+\(`bcat-commentary-divided' on what TEXT's lemma lines state,
+`bcat-commentary--line-lemmata'), else nil.  The sources are read at
+the first call: a document without a free lemma costs nothing."
+  (let ((data 'unread))
+    (lambda (seg)
+      (when (eq data 'unread)
+        (setq data
+              (let* ((section (bcat-commentary--doc-section doc commentary-source))
+                     (lead (and section (bcat-commentary-lead commentary-source))))
+                (and lead
+                     (list (bcat-commentary--divided-in section commentary-source
+                                                        (bcat-commentary--line-lemmata text))
+                           (bcat-commentary--verses section lead commentary-source)
+                           lead
+                           (bcat-commentary--following-verses section lead commentary-source))))))
+      (let ((hit (cdr (assq seg (car data)))))
+        (and (consp (cdr hit))          ; (PADA free PARTNER)
+             (bcat-commentary--lemma-line hit (nth 1 data) (nth 2 data) doc
+                                          (bcat-commentary--reader commentary-source)
+                                          (nth 3 data)))))))
+
 (defun bcat-commentary-relayout-file (doc)
   "Set the commentary document DOC anew in its three parts, without a
 fetch (Carsten 22.11.: „Ohne neuen Abruf umsetzen“) — in place: what
@@ -1005,7 +1234,8 @@ wording of today (`bcat-commentary-relabelled': the witness its source
 names reads, not the commentator).  5.12. abends: no field of the JSON
 named in the tool's part (`bcat-analysis-without-field-names').  6.12.:
 the reading a lemma line states found again in its segment and pāda
-\(`bcat-commentary-reread').  A
+\(`bcat-commentary-reread'), and the half-verses told that the
+commentary quotes in lines of its own (`bcat-commentary-redivided').  A
 document that has the parts, its links and such lines is not written.
 Returns DOC."
   (bcat-sentence--save-visit doc)
@@ -1013,10 +1243,12 @@ Returns DOC."
          (source (tibetan-sentence--source-file-from-analysis doc))
          (new (bcat-commentary-reglossed (bcat-commentary-legacy-text text)))
          (new (if (and source (file-readable-p source))
-                  (let ((reader (bcat-commentary--reader source)))
-                    ;; 6.12.: and the reading itself, found again
-                    (bcat-commentary-reread (bcat-commentary-relabelled new reader)
-                                            (bcat-commentary--rereader doc source) reader))
+                  (let* ((reader (bcat-commentary--reader source))
+                         ;; 6.12.: and the reading itself, found again
+                         (read (bcat-commentary-reread (bcat-commentary-relabelled new reader)
+                                                       (bcat-commentary--rereader doc source) reader)))
+                    ;; 6.12. nachmittags: a half-verse quoted in lines of its own
+                    (bcat-commentary-redivided read (bcat-commentary--redivider read doc source)))
                 new))
          ;; 5.12. abends: no field of the JSON named in the tool's part
          (new (bcat-sentence--in-tool-sections new #'bcat-analysis-without-field-names))
@@ -1507,7 +1739,7 @@ of the verse that follows (5.12.) — one of them by its number alone."
 line, else the tool's — with the readings where the segment gives the
 line's wording (else `free').  A line of the verse that follows counts
 too (5.12., `bcat-commentary--following-verses'): the request lists it."
-  (let* ((own (bcat-commentary-lemmata-for section commentary-source))
+  (let* ((own (bcat-commentary--own-lemmata section commentary-source))
          (lead (bcat-commentary-lead commentary-source))
          (padas (bcat-commentary--padas (bcat-commentary--verses section lead commentary-source) lead))
          (following (bcat-commentary--padas
@@ -1518,18 +1750,21 @@ too (5.12., `bcat-commentary--following-verses'): the request lists it."
                                                                               following)))
                                        (and pada (cons (bcat-analysis--num c) pada))))
                                    (alist-get 'segments parsed)))))
-    (append
-     (mapcar (lambda (c)
-               (let* ((seg (car c)) (pada (cdr c))
-                      (mine (cdr (assq seg own))))
-                 (cons seg
-                       (cond ((eql pada (car mine)) mine)
-                             (t (let ((strict (bcat-commentary-lemma
-                                               (cdr (assq seg wylie))
-                                               (list (or (assq pada padas) (assq pada following))))))
-                                  (if strict strict (cons pada 'free))))))))
-             claude)
-     (cl-remove-if (lambda (l) (assq (car l) claude)) own))))
+    ;; 6.12.: and the half-verses quoted in lines of their own told
+    (bcat-commentary--divided-in
+     section commentary-source
+     (append
+      (mapcar (lambda (c)
+                (let* ((seg (car c)) (pada (cdr c))
+                       (mine (cdr (assq seg own))))
+                  (cons seg
+                        (cond ((eql pada (car mine)) mine)
+                              (t (let ((strict (bcat-commentary-lemma
+                                                (cdr (assq seg wylie))
+                                                (list (or (assq pada padas) (assq pada following))))))
+                                   (if strict strict (cons pada 'free))))))))
+              claude)
+      (cl-remove-if (lambda (l) (assq (car l) claude)) own)))))
 
 (defun bcat-commentary--context (base parsed refs)
   "BASE (`bcat-commentary-rump-context') completed from PARSED: per
