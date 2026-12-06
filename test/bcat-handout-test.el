@@ -156,7 +156,7 @@ discussion; the ambiguities and the second opinion are philology."
     (should (string-match-p "\\`\\*Ambiguities:\\*\n- /vimocane/" (plist-get parts :philology)))
     ;; 3.12.: „Second opinion“, neutral — the file's heading names the
     ;; model and that it answered blind, the handout does not
-    (should (string-match-p "^\\*Second opinion:\\*\n- /vimocane/" (plist-get parts :philology)))
+    (should (string-match-p "^\\*Second opinion:\\* as the analysis\\'" (plist-get parts :philology)))
     (should-not (string-match-p "Fable\\|blind" (plist-get parts :philology)))
     ;; the references as the file has them, each with its paragraphs; a
     ;; verse number the machine translated along is no paragraph of its
@@ -168,12 +168,50 @@ discussion; the ambiguities and the second opinion are philology."
   ;; the titles of the philology in the language of the handout
   (let ((parts (bcat-handout-comparison bcat-handout-test--comparison "de")))
     (should (string-match-p "\\`\\*Mehrdeutigkeiten:\\*\n- /vimocane/" (plist-get parts :philology)))
-    (should (string-match-p "^\\*Zweite Meinung:\\*\n- /vimocane/" (plist-get parts :philology))))
+    (should (string-match-p "^\\*Zweite Meinung:\\* wie die Analyse\\'" (plist-get parts :philology))))
   ;; nothing to compare: nothing
   (let ((parts (bcat-handout-comparison "*Translation:* t" "en")))
     (should-not (plist-get parts :references))
     (should-not (plist-get parts :compared))
     (should-not (plist-get parts :philology))))
+
+(ert-deftest bcat-handout-second-opinion-brief-where-it-agrees ()
+  "Carsten 6.12.2026 („2. ja“), handout of MSA IX.65: at all four
+ambiguities the blind second opinion chose what the analysis had chosen,
+and the PDF printed each with „— as the analysis“ and some five lines of
+its own reasons.  Where the second opinion agrees, the handout says so
+in a line: all places agreeing, „Second opinion: as the analysis“; where
+some depart, those in full and the agreeing ones in a line each.  In the
+words of the handout's language, whatever the file's.  The file keeps
+every word."
+  (let* ((with (lambda (&rest lines)
+                 (concat "*Translation:* t\n\n*Thurman 2004:* r\n\n"
+                         "*** Ambiguities\n- /yaḥ/ (⟦310⟧): relative pronoun (chosen) or demonstrative\n\n"
+                         "*** Second opinion (Fable 5.2, blind)\n" (string-join lines "\n") "\n")))
+         (philology (lambda (lang &rest lines)
+                      (plist-get (bcat-handout-comparison (apply with lines) lang) :philology)))
+         (same-1 "- /yaḥ/ (⟦310⟧): relative pronoun ‘who’ — as the analysis. The correlative /sa/ follows in pāda c.")
+         (same-2 "- /dvayoḥ/ (⟦313⟧): genitive dual ‘of the two’ — as the analysis. The bhāṣya glosses it: so.")
+         (other "- /sāśrayaḥ/ (⟦310⟧): bahuvrīhi ‘with its basis’ — differs from the analysis. It qualifies /svaparārthaḥ/.")
+         (open "- /tad/ (⟦313⟧): open. Both readings stand."))
+    ;; all agree: one line
+    (should (equal (concat "*Ambiguities:*\n- /yaḥ/ (⟦310⟧): relative pronoun (chosen) or demonstrative\n\n"
+                           "*Second opinion:* as the analysis")
+                   (funcall philology "en" same-1 same-2)))
+    (should (string-suffix-p "\n\n*Zweite Meinung:* wie die Analyse" (funcall philology "de" same-1 same-2)))
+    ;; … also in a file written in German
+    (should (string-suffix-p "\n\n*Second opinion:* as the analysis"
+                             (funcall philology "en" "- /yaḥ/ (⟦310⟧): Relativpronomen ‘der’ — wie die Analyse. Das Korrelativ folgt.")))
+    ;; some depart: those in full, the agreeing ones in a line each
+    (should (string-suffix-p (concat "\n\n*Second opinion:*\n"
+                                     "- /yaḥ/ (⟦310⟧): as the analysis\n"
+                                     other "\n"
+                                     "- /dvayoḥ/ (⟦313⟧): as the analysis\n"
+                                     open)
+                             (funcall philology "en" same-1 other same-2 open)))
+    ;; nothing agrees, or no answer: as the file has it
+    (should (string-suffix-p (concat "\n\n*Second opinion:*\n" other) (funcall philology "en" other)))
+    (should (string-suffix-p "\n\n*Second opinion:*\nno answer" (funcall philology "en" "no answer")))))
 
 (ert-deftest bcat-handout-segment-snippets ()
   "The reference snippets of a segment stand at the segment: its lines

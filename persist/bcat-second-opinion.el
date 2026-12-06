@@ -426,6 +426,43 @@ chosen; no verdict when the analysis' choice cannot be told)."
             (if lines (string-join lines "\n") (funcall word 'silent))
             "\n")))
 
+(defun bcat-second-opinion-brief (body code)
+  "BODY — the lines of a *** Second opinion block, without its heading —
+as a handout in the language CODE prints them (Carsten 6.12.2026, after
+the handout of MSA IX.65: four places, each „— as the analysis“ with
+five lines of reasons of its own).  Where the second opinion chose what
+the analysis chose, that is said in a line: every place agreeing, the
+words alone („as the analysis“); else the agreeing places in a line each
+\(„- PLACE: as the analysis“) and the others in full.  BODY as it is
+where no place agrees.  The file keeps every word: this is how it is
+printed, not how it is written."
+  (let* ((case-fold-search nil)
+         (word (funcall (bcat-second-opinion--words code) 'same))
+         (same (mapconcat (lambda (lang) (regexp-quote (alist-get 'same (cdr lang))))
+                          bcat-second-opinion--labels "\\|"))
+         (agrees (concat " — \\(?:" same "\\)\\(?:\\.\\|$\\)"
+                         "\\|: \\(?:" same "\\)\\.?[ \t]*\\'"))
+         (items '()))
+    ;; a place per list item, its further lines with it
+    (dolist (line (split-string (string-trim body) "\n"))
+      (if (or (string-prefix-p "- " line) (null items))
+          (push line items)
+        (setcar items (concat (car items) "\n" line))))
+    (setq items (nreverse items))
+    (let ((agreeing (mapcar (lambda (item) (and (string-prefix-p "- " item) (string-match-p agrees item) t))
+                            items)))
+      (cond ((not (memq t agreeing)) body)
+            ((not (memq nil agreeing)) word)
+            (t (string-join
+                (cl-mapcar (lambda (item agrees)
+                             (if (and agrees
+                                      (or (string-match "\\`\\(- .*? (⟦[0-9]+⟧)\\): " item)
+                                          (string-match "\\`\\(- .*?\\): " item)))
+                                 (concat (match-string 1 item) ": " word)
+                               item))
+                           items agreeing)
+                "\n"))))))
+
 (defun bcat-second-opinion--review-block (parsed model code)
   "The *** Review block of PARSED (the review) from MODEL, in the
 language CODE."

@@ -267,6 +267,8 @@ up to the next labelled one — footnote definitions stay."
         (setq start end)))
     (nreverse out)))
 
+(declare-function bcat-second-opinion-brief "bcat-second-opinion" (body code))
+
 (defun bcat-handout--points-title-p (title)
   "Non-nil when TITLE heads the points for the discussion."
   (member title '("Discussion points" "Diskussionspunkte")))
@@ -311,8 +313,10 @@ down (under „**** Translations compared“ of a unit), without the
 heading „Discussion points“; a part in the form of before 18.11.
 under its title.
 :philology — the ambiguities and the second opinion on them, each under
-its title in bold, in the words of LANG."
+its title in bold, in the words of LANG; the second opinion in a line
+where it agrees with the analysis (`bcat-second-opinion-brief')."
   (require 'bcat-relayout)
+  (require 'bcat-second-opinion)
   (when (bcat-dossier--filled comparison)
     (pcase-let ((`(,top ,middle ,machines) (bcat-relayout--comparison-parts comparison)))
       (let* ((stored (bcat-handout--without-own (bcat-handout--paragraphs top)))
@@ -327,7 +331,16 @@ its title in bold, in the words of LANG."
             (cond
              ((string-empty-p body))
              ((bcat-handout--philology-label title lang)
-              (push (format "*%s:*\n%s" (bcat-handout--philology-label title lang) body) philology))
+              (let* ((label (bcat-handout--philology-label title lang))
+                     ;; 6.12.: where the second opinion agrees, a line says so
+                     (text (if (equal label (bcat-handout-label 'second-opinion lang))
+                               (bcat-second-opinion-brief body lang)
+                             body)))
+                (push (format "*%s:*%s%s" label
+                              ;; every place agreeing: the words beside the title
+                              (if (and (string-prefix-p "- " body) (not (string-prefix-p "- " text))) " " "\n")
+                              text)
+                      philology)))
              ((bcat-handout--points-title-p title)
               (push (replace-regexp-in-string "^\\*\\*\\*\\* " "***** " body t t) compared))
              (t
