@@ -2134,17 +2134,26 @@ corrected by hand is kept in analysis/.reviewed/ before
     (nreverse out)))
 
 (defun bcat-commentary--patch-links (file sent-num source-file assignment)
-  "Bring the commentary lines of the analysed verse FILE (sentence
-SENT-NUM of SOURCE-FILE) up to date: under * Commentary, before the
-bhāṣya, „⟦N⟧ *Sthiramati:* lemmata in …“ per segment — as the template
-writes them (31.10. abends: the commentary at the end, „Kommentare, wie
-Sthiramati im MSA, die unbedingt mit rein müssen“; before, ahead of each
-⟦N⟧ translation, a place an old file may still have).  A file not yet
-analysed is left alone."
-  (let ((text (bcat-sentence--text file)))
-    (when (string-match-p "^⟦[0-9]+⟧ " (bcat-sentence--segments-part text))
-      (let* ((links (bcat-commentary-verse-links sent-num source-file assignment))
-             (name (regexp-quote (bcat-commentary--author (bcat-commentary-source source-file))))
+  "Bring what the verse FILE (sentence SENT-NUM of SOURCE-FILE) says of
+its commentary up to date, as the template writes it.
+The header (#+CAT_COMMENTARY: the document and its name — C-c u K
+follows it), in a file analysed and in a rump alike: 6.12.2026, after a
+division (`bcat-commentary-follow-sections') the files of the later
+verse still named the undivided document, and the jump from MSA IX.65
+led to Sthiramati on IX.64.
+In an analysed file the lines under * Commentary, before the bhāṣya,
+„⟦N⟧ *Sthiramati:* lemmata in …“ per segment (31.10. abends: the
+commentary at the end, „Kommentare, wie Sthiramati im MSA, die unbedingt
+mit rein müssen“; before, ahead of each ⟦N⟧ translation, a place an old
+file may still have).  The body of a file not yet analysed is left
+alone."
+  (let* ((text (bcat-sentence--text file))
+         (analysed (string-match-p "^⟦[0-9]+⟧ " (bcat-sentence--segments-part text)))
+         (links (and (not (string-empty-p text))
+                     (bcat-commentary-verse-links sent-num source-file assignment)))
+         (link (cdr (assq :link links))))
+    (when (or analysed link)
+      (let* ((name (regexp-quote (bcat-commentary--author (bcat-commentary-source source-file))))
              (lines (mapconcat (lambda (l) (format "⟦%d⟧ %s\n\n" (car l) (cdr l)))
                                (sort (cl-remove-if-not (lambda (l) (integerp (car l))) links)
                                      (lambda (a b) (< (car a) (car b))))
@@ -2152,10 +2161,19 @@ analysed is left alone."
         (with-temp-buffer
           (insert text)
           (goto-char (point-min))
-          (while (re-search-forward (format "^\\(?:⟦[0-9]+⟧ \\)?\\*%s:\\* lemmata in .*\n\n?" name) nil t)
+          ;; the header: in the head of the file, where the template has it
+          (when (and link
+                     (re-search-forward "^#\\+CAT_COMMENTARY:[ \t]*\\(.*\\)$"
+                                        (save-excursion (and (re-search-forward "^\\* " nil t) (point)))
+                                        t))
+            (replace-match link t t nil 1))
+          (goto-char (point-min))
+          (while (and analysed
+                      (re-search-forward (format "^\\(?:⟦[0-9]+⟧ \\)?\\*%s:\\* lemmata in .*\n\n?" name) nil t))
             (replace-match ""))
           (goto-char (point-min))
           (cond
+           ((not analysed))
            ;; 18.11.: in a file of three parts ** Commentary, the last
            ;; heading of * Philology
            ((re-search-forward "^\\*\\*? Commentary\n" nil t)

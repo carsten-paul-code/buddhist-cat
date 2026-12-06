@@ -2905,6 +2905,41 @@ none."
       (should-not (bcat-sentence--overview (bcat-sentence-test--text-of next)))
       (should (equal '((263 634 635)) (bcat-commentary--doc-division next))))))
 
+(ert-deftest bcat-commentary-division-names-each-verse-its-document ()
+  "6.12.2026, found after the division of Sthiramati on MSA IX.64/65:
+the verse files name their commentary document in the header
+\(#+CAT_COMMENTARY), and the jump from the verse (C-c u K) follows it.
+The division brought the lines under ** Commentary along but left the
+header: the files of IX.65 still named comm-IX.64-savbh.org, „Sthiramati
+zu MSA IX.64, MSA IX.65“ — from IX.65 the jump led to the commentary on
+IX.64.  The header goes along with the division, in both languages, in
+a file analysed and in one that is only a rump (C-c u A)."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (bcat-sentence-test--create-n src 38)
+    (bcat-sentence-test--create-n tsrc 66)
+    (let* ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+           (next (expand-file-name "comm-IX.17-savbh.org" cfolder))
+           (header (lambda (file) (bcat-sentence--header-value file "CAT_COMMENTARY")))
+           (target (lambda (file) (car (bcat-commentary--link-target (funcall header file) file))))
+           (v16 (tibetan-sentence--filepath 36 folder src))
+           (t16 (tibetan-sentence--filepath 64 tfolder tsrc))
+           (v17 (tibetan-sentence--filepath 38 folder src))
+           (t17 (tibetan-sentence--filepath 66 tfolder tsrc)))
+      ;; before: one document, named for both verses
+      (dolist (file (list v16 t16 v17 t17))
+        (should (equal doc (funcall target file))))
+      (bcat-commentary-test--head-before csrc 263 "Section IX.17")
+      (should (bcat-commentary-follow-sections "Section IX.16" csrc))
+      (dolist (file (list v16 t16))
+        (should (equal "[[file:../../Sthiramati/analysis/comm-IX.16-savbh.org][Sthiramati zu MSA IX.16]]"
+                       (funcall header file))))
+      (dolist (file (list v17 t17))
+        (should (equal "[[file:../../Sthiramati/analysis/comm-IX.17-savbh.org][Sthiramati zu MSA IX.17]]"
+                       (funcall header file)))
+        (should (equal next (funcall target file)))))))
+
 (ert-deftest bcat-commentary-relayout-and-fetch-follow-the-sections ()
   "Both ways to the document take the step.  C-c u L on the document
 divides it before it sets it anew.  C-c u G on a verse whose commentary
