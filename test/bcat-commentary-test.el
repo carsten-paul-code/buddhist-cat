@@ -539,6 +539,30 @@ uses the pāda's words (630) is no lemma; neither is an introduction."
     (should-not (lemma "dpe bstan pa'i phyir/"))
     (should-not (lemma "zhes bya ba smos te/"))))
 
+(ert-deftest bcat-commentary-lemma-without-the-final-particle ()
+  "6.12. (Prüfung MSA IX.64, ⟦1886⟧: „D4034 reads /po/ for /no/“): a
+pāda that closes its sentence ends in the sentence-final particle —
+thabs chen no is chen po with no, the metre drops the po.  Quoted
+before „zhes bya ba“ the particle falls away and the word stands whole
+\(chen po, snang ba, yin pa): the pāda's wording, no reading.  A reading
+stays one: another word in the particle's place, and mo after chen —
+no sentence-final particle there, which repeats the final consonant."
+  (cl-flet ((lemma (w p) (bcat-commentary-lemma w (list (cons 1 p)))))
+    ;; MSA IX.64d as D4034 quotes it
+    (should (equal '(1) (lemma "rnam par grol ba'i thabs chen po/ /"
+                               "rnam par grol ba'i thabs chen no/ /")))
+    (should (equal '(1) (lemma "sangs rgyas gzugs kyang mi snang ba zhes bya ba la/"
+                               "sangs rgyas gzugs kyang mi snang ngo / /")))
+    ;; after a vowel the particle is no syllable of its own
+    (should (equal '(1) (lemma "gzhan ni sprul pa'i sku yin pa zhes bya ba ni/"
+                               "gzhan ni sprul pa'i sku yin pa'o/ /")))
+    (should (equal '(1 ("bzhin" . "ngo")) (lemma "sangs rgyas gzugs kyang mi snang bzhin/ /"
+                                                 "sangs rgyas gzugs kyang mi snang ngo / /")))
+    (should (equal '(1 ("po" . "mo")) (lemma "rnam par grol ba'i thabs chen po/ /"
+                                             "rnam par grol ba'i thabs chen mo/ /")))
+    (should (equal '(1 ("pa" . "go")) (lemma "sangs rgyas gzugs kyang mi snang pa/ /"
+                                             "sangs rgyas gzugs kyang mi snang go / /")))))
+
 (defconst bcat-commentary-test--padas-60
   '((459 . "sangs rgyas rnams kyi sku dbye ba/ /")
     (460 . "rang bzhin longs spyod rdzogs pa dang / /")

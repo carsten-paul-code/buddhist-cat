@@ -76,17 +76,54 @@ of the lists A and B, in order."
                 (t (setq j (1+ j)))))
         (nreverse out)))))
 
+(defconst bcat-commentary--nominal-particles '("pa" "po" "ba" "bo" "ma" "mo")
+  "The nominal particles a word quoted without the sentence-final
+particle shows in its place: chen no → chen po, snang ngo → snang ba
+\(`bcat-commentary--citation-form-p').")
+
+(defun bcat-commentary--final-particle-p (syllable before)
+  "Non-nil when SYLLABLE is the sentence-final particle (slar bsdu) after
+the syllable BEFORE: it repeats BEFORE's final consonant (chen no, snang
+ngo, thob bo, lags so), „to“ where the da drag stood (gyur to).  „mo“
+after chen is none.  After a vowel the particle is no syllable of its
+own (pa'o)."
+  (and (stringp syllable) (stringp before)
+       (let ((case-fold-search nil))
+         (cond ((equal syllable "to") (string-match-p "[nrl]\\'" before))
+               ((string-match "\\`\\(ng\\|[gdnbmrls]\\)o\\'" syllable)
+                (let ((c (match-string 1 syllable)))
+                  (and (string-suffix-p c before)
+                       ;; snang go: -ng is not -g
+                       (not (and (equal c "g") (string-suffix-p "ng" before))))))))))
+
+(defun bcat-commentary--citation-form-p (ls vs before)
+  "Non-nil when the syllables LS a lemma closes with are the pāda's
+closing syllables VS without its sentence-final particle — BEFORE: the
+syllable of the pāda before VS.  6.12. (Prüfung MSA IX.64, ⟦1886⟧:
+„D4034 reads /po/ for /no/“): a pāda that closes its sentence ends in
+the particle (thabs chen no); quoted before „zhes bya ba“ the particle
+falls away and the word stands whole (thabs chen po, snang ba for snang
+ngo, yin pa for yin pa'o) — how a line is quoted, no reading."
+  (and ls (null (cdr ls)) vs (null (cdr vs))
+       (let ((l (car ls)) (v (car vs)))
+         (or (and (member l bcat-commentary--nominal-particles)
+                  (bcat-commentary--final-particle-p v before))
+             (equal v (concat l (if (string-suffix-p "'" l) "o" "'o")))))))
+
 (defun bcat-commentary--readings (lemma verse pairs)
   "Where the LEMMA syllables differ from the VERSE syllables between the
 matches PAIRS: ((LEMMA-WORDS . VERSE-WORDS) …), each side joined, \"\"
 when empty.  The verse's words before the first and after the last
 match count only when the lemma has words there too — a lemma may
-quote part of a pāda."
+quote part of a pāda.  The pāda's sentence-final particle a lemma
+leaves off at its end is no reading (`bcat-commentary--citation-form-p')."
   (let ((out '()) (i0 0) (j0 0) (k 0) (last (length pairs)))
     (dolist (pr (append pairs (list (cons (length lemma) (length verse)))))
       (let ((ls (cl-subseq lemma i0 (car pr)))
             (vs (cl-subseq verse j0 (cdr pr))))
-        (when (or ls (and vs (> k 0) (< k last)))
+        (when (and (or ls (and vs (> k 0) (< k last)))
+                   (not (and (= k last) (> j0 0)
+                             (bcat-commentary--citation-form-p ls vs (nth (1- j0) verse)))))
           (push (cons (string-join ls " ") (string-join vs " ")) out)))
       (setq i0 (1+ (car pr)) j0 (1+ (cdr pr)) k (1+ k)))
     (nreverse out)))
