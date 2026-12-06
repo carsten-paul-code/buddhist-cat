@@ -2249,6 +2249,32 @@ commentary, and the commentary stays to do."
           (should-not (member doc done))))
       (kill-buffer bcat-status-buffer-name))))
 
+(ert-deftest bcat-commentary-part-without-its-segments-is-kept ()
+  "6.12. (Sthiramati 812–814): what the second part had answered was
+gone — only an unreadable answer was kept —, so how it had numbered its
+segments could only be guessed from its notes.  The answer of a part
+that leaves segments of its own without analysis is kept like an
+unreadable one, and a message names the part, the segments, the numbers
+the answer gives instead, and the file."
+  (bcat-commentary-test--with-msa
+    (let ((bcat-commentary-chunk-segments 4) (said '()))
+      (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers-in-parts
+        (cl-letf* ((orig (symbol-function 'message))
+                   ((symbol-function 'message)
+                    (lambda (fmt &rest args)
+                      (when fmt (push (apply #'format fmt args) said))
+                      (apply orig fmt args))))
+          (bcat-sentence-test--fetch-n src 36)))
+      (should (file-directory-p bcat-analysis-response-directory))
+      (let ((kept (directory-files bcat-analysis-response-directory t "\\`comm-IX\\.16-savbh-.*\\.txt\\'")))
+        ;; the one part, as it came
+        (should (= 1 (length kept)))
+        (should (equal (bcat-commentary-test--answers-in-parts "bcat-commentary-2")
+                       (bcat-sentence-test--text-of (car kept))))
+        (should (member (format "C-c u G: Kommentar comm-IX.16-savbh.org, Teil 2: Segmente 629–632 ohne Analyse (die Antwort nennt die Segmente 1–4) — Antwort: %s"
+                                (car kept))
+                        said))))))
+
 (ert-deftest bcat-commentary-fetch-no-answer-releases ()
   "11.11. (MSA IX.62, C-u C-c u G ohne Netz): the commentary request
 ended without an answer, its run stayed registered — the next C-c u G

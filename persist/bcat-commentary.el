@@ -1650,15 +1650,37 @@ analysed is left alone."
             (bcat-sentence--save-visit file)
             (bcat-sentence--write file (buffer-string))))))))
 
-(defun bcat-commentary--open-segments (run)
-  "The segments of RUN's Section that its document has no translation
-for, now that the answers are written — their numbers in the order of
-the text (`bcat-sentence--segments-without-translation', what
+(defun bcat-commentary--open-segments (run &optional k)
+  "The segments of RUN's Section — of its part K alone, when given —
+that its document has no translation for, now that the answers are
+written: their numbers in the order of the text
+\(`bcat-sentence--segments-without-translation', what
 `bcat-commentary-state' counts as `open')."
   (bcat-sentence--segments-without-translation
    (plist-get run :doc)
-   (cl-loop for chunk in (plist-get run :chunk-list)
+   (cl-loop for chunk in (if k
+                             (list (nth (1- k) (plist-get run :chunk-list)))
+                           (plist-get run :chunk-list))
             append (cl-loop for s in chunk append (mapcar #'car (plist-get s :segs))))))
+
+(defun bcat-commentary--report-open (run k parsed response)
+  "Part K of RUN has landed and is written: when segments of the part
+have no analysis all the same, keep its RESPONSE
+\(`bcat-analysis-keep-response') and say so — the part, the segments,
+the numbers PARSED gives instead, the file.  6.12. (Sthiramati 812–814):
+the answer was gone, and how it had numbered its segments could only be
+guessed from its notes."
+  (let ((open (bcat-commentary--open-segments run k)))
+    (when open
+      (let ((doc (plist-get run :doc))
+            (given (sort (delq nil (mapcar #'bcat-analysis--num (alist-get 'segments parsed))) #'<)))
+        (message "C-c u G: Kommentar %s, Teil %d: Segment%s %s ohne Analyse (die Antwort %s) — Antwort: %s"
+                 (file-name-nondirectory doc) k (if (cdr open) "e" "")
+                 (bcat-analysis--num-ranges open)
+                 (if given
+                     (format "nennt die Segmente %s" (bcat-analysis--num-ranges given))
+                   "hat keine Segmente")
+                 (bcat-analysis-keep-response doc response))))))
 
 (defun bcat-commentary--finish (run)
   "All parts of RUN landed: status; when none failed and every segment
@@ -1737,7 +1759,9 @@ or — all parts in — the run ends (`bcat-commentary--finish')."
                      (file-name-nondirectory doc) k (cdr read) path))
           (setq run (plist-put run :failed (cons k (plist-get run :failed)))))
         (puthash doc run bcat-commentary--runs)
-        (when (car read) (bcat-commentary--write run))
+        (when (car read)
+          (bcat-commentary--write run)
+          (bcat-commentary--report-open run k (car read) response))
         (bcat-commentary--settle doc run)))))
 
 (defun bcat-commentary--fail (doc k reason)
