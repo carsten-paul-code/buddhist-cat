@@ -634,8 +634,9 @@ first, under the terms of both (:more).  nil when there is none."
 (defun bcat-handout-merged-concepts (entries)
   "ENTRIES (`bcat-handout--concept-entries', in the order of the text)
 with each concept once: entries that share a name are one — the note of
-the first, under the terms of both (:more).  ENTRIES themselves stay as
-they are."
+the first, under the terms of both (:more): a term of the later entry
+stands beside the first one's unless the entry prints it already.
+ENTRIES themselves stay as they are."
   (let ((kept '()))
     (dolist (entry entries)
       (let ((same (cl-find-if (lambda (k) (cl-intersection (plist-get k :keys) (plist-get entry :keys)
@@ -643,14 +644,18 @@ they are."
                               kept)))
         (if (not same)
             (push (copy-sequence entry) kept)
-          ;; its terms beside the first one's, where that does not name them
+          ;; its terms beside the first one's, where the entry does not
+          ;; print them — as a term, or in the parentheses it prints, its
+          ;; first note's.  Not by its names: those hold the parentheses
+          ;; of every note that became one with it (6.12.2026, IX.65:
+          ;; /sku gsum/ seemed named and stood nowhere).
           (when (and (plist-get entry :term) (plist-get same :term))
             (dolist (term (cons (plist-get entry :term) (reverse (plist-get entry :more))))
-              (let ((name (bcat-zettel-concept-plain term)))
-                (unless (or (member name (plist-get same :keys))
-                            (member name (mapcar #'bcat-zettel-concept-plain
-                                                 (cons (plist-get same :term) (plist-get same :more)))))
-                  (plist-put same :more (cons term (plist-get same :more)))))))
+              (unless (member (bcat-zettel-concept-plain term)
+                              (append (mapcar #'bcat-zettel-concept-plain
+                                              (cons (plist-get same :term) (plist-get same :more)))
+                                      (bcat-zettel-concept-equivalents (plist-get same :paren))))
+                (plist-put same :more (cons term (plist-get same :more))))))
           (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
                                           :test #'equal)))))
     (nreverse kept)))

@@ -629,6 +629,26 @@ no term stays as it is."
   (should-not (bcat-handout-key-concepts '(nil "" "  ")))
   (should-not (bcat-handout-key-concepts nil)))
 
+(ert-deftest bcat-handout-key-concepts-term-named-in-a-merged-entry ()
+  "6.12.2026, key concepts of MSA IX.65: „*trikāya* (Skt. trikāya)“ stood
+without /sku gsum/, though Sthiramati's commentary has „/sku gsum/
+\(trikāya): …“.  Between the two a second note on trikāya — „(Skt.
+trikāya; Tib. sku gsum)“ — had become one with the first, and with it
+its parentheses counted as names of the entry: the Tibetan term seemed
+named, and was printed nowhere, for an entry prints the parentheses of
+its first note.  A term stands beside the first one's unless the entry
+prints it — as one of its terms, or in the parentheses it prints."
+  (should (equal "*trikāya* · /sku gsum/ (Skt. trikāya): the doctrine."
+                 (bcat-handout-key-concepts
+                  '("*trikāya* (Skt. trikāya): the doctrine."
+                    "*trikāya* (Skt. trikāya; Tib. sku gsum): the same, at the bhāṣya."
+                    "/sku gsum/ (trikāya): the three bodies."))))
+  ;; what the entry prints in its parentheses is not set beside its term
+  (should (equal "*trikāya* (Tib. sku gsum): the doctrine."
+                 (bcat-handout-key-concepts
+                  '("*trikāya* (Tib. sku gsum): the doctrine."
+                    "/sku gsum/ (trikāya): the three bodies.")))))
+
 (ert-deftest bcat-handout-key-concepts-head-of-several-terms ()
   "6.12.2026, condensed of MSA IX.65: three notes of Sthiramati's
 commentary stood in the German list without their terms — „Grundlage,
