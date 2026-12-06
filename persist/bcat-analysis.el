@@ -109,11 +109,13 @@ last under Translations compared, under a heading that says what it is,
 and its renderings alone make no point for the discussion.")
 
 (defconst bcat-analysis--comparison-schema
-  "\"units\": [{\"passage\": \"…\", \"segment\": 0, \"readings\": [{\"sigla\": \"…\", \"text\": \"…\"}], \"finding\": \"…\", \"grammatical\": \"all|one\", \"grammar_note\": \"…\", \"certainty\": \"certain|likely|open\", \"impact\": \"medium|high\", \"impact_note\": \"…\", \"doubts\": [{\"who\": \"…\", \"verdict\": \"doubtful|wrong\", \"reason\": \"…\", \"better\": \"…\"}]}], \"minor\": \"…\", \"proposal\": [{\"label\": \"…\", \"text\": \"…\"}], \"decisions\": \"…\", \"corrections\": [\"…\"], \"ambiguities\": [{\"passage\": \"…\", \"segment\": 0, \"readings\": [\"…\"], \"chosen\": \"…\", \"why\": \"…\"}]"
+  "\"units\": [{\"passage\": \"…\", \"segment\": 0, \"readings\": [{\"sigla\": \"…\", \"text\": \"…\"}], \"finding\": \"…\", \"grammatical\": \"all|one\", \"grammar_note\": \"…\", \"certainty\": \"certain|likely|open\", \"impact\": \"medium|high\", \"impact_note\": \"…\", \"presupposes\": [{\"who\": \"…\", \"basis\": \"…\"}]}], \"minor\": \"…\", \"proposal\": [{\"label\": \"…\", \"text\": \"…\"}], \"decisions\": \"…\", \"corrections\": [\"…\"], \"ambiguities\": [{\"passage\": \"…\", \"segment\": 0, \"readings\": [\"…\"], \"chosen\": \"…\", \"why\": \"…\"}]"
   "The comparison's part of the JSON contract of every sentence analysis
 \(`bcat-analysis--sentence-rules').  18.11.: the points for the
 discussion only — no rating, core or weight any more (2.11.–18.11.).
-27.11.: the ambiguities of the original (the second opinion's trigger).")
+27.11.: the ambiguities of the original (the second opinion's trigger).
+6.12.: what a rendering presupposes — no doubts with a verdict and a
+better rendering any more (2.11.–6.12.; `bcat-analysis--unit-described').")
 
 (defun bcat-analysis--sentence-rules (lang)
   "The rules for the sentence translation and the comparison of the
@@ -126,9 +128,12 @@ ist“, „das grün/gelb/rot hilft mir dabei nicht wirklich weiter“, „Dharm
 Mitra ist inzwischen für mich keine Referenz mehr“: only the points for
 the discussion, each with its segment (it is marked there), no rating;
 a machine translation no reason for a point; the rest in one sentence
-\(`minor').  The translation in the second language and the readings of
-the comparison in it are an option of the sentence
-\(`bcat-analysis--second-request')."
+\(`minor').  6.12.2026 („Die vorhandenen Übersetzungen werden wertfrei
+beschrieben. „wrong“, „doubtful“, „Better:“ entfallen; es bleibt, welche
+Lesart oder Konstruktion eine Übersetzung voraussetzt“): per rendering
+what it presupposes, no verdict and no better rendering.  The
+translation in the second language and the readings of the comparison
+in it are an option of the sentence (`bcat-analysis--second-request')."
   (format "- translation (sentence): your translation of the whole sentence (the segment parts joined).
 - units: only the points for the discussion in class — the passages where the given translations differ in meaning, not in wording, and the difference matters for the sentence. Compare yours (siglum C) and every reference translation by the sigla the request gives. A machine translation (DharmaMitra, siglum DM) is no reference: give its reading beside the others where a point is made, but never make a point because of it and never question it. One entry per point in the order of the text — usually none to four for a sentence; [] when nothing is worth discussing or no reference translation other than a machine's is given. A last entry for the sentence as a whole only where it matters (a double sense, śleṣa, that a translation gives only in part).
   - passage: the point, words of the original in /italic/: \"/vimalakalāśrayā/\", \"/jananī/, /janakaḥ/\".
@@ -138,13 +143,13 @@ the comparison in it are an option of the sentence
   - grammatical: \"all\" when every reading is grammatically possible (the choice then rests on context, commentary, doctrine or style), \"one\" when the grammar or the lexicon excludes the others; grammar_note: one sentence why, words of the original in /italic/. Carsten: \"the question is simply whether both readings are grammatically possible\".
   - certainty: how certain the decision of the proposal for this point is — \"certain\" (the grammar decides), \"likely\" (context or commentary decides), \"open\" (both remain defensible).
   - impact: \"medium\" or \"high\" (another claim) — a difference of low impact (the same sense or doctrine, only the construction differs) is no point; impact_note: one sentence on what depends on it for the meaning of the sentence.
-  - doubts: the conclusion for the class, said aloud as „D renders it so, I am not sure that is right, because …“ — draw the conclusion wherever the text allows one. One entry per rendering the finding questions (translations reading alike in one entry; yours too, when it is questioned; never the machine translation's); [] when the point stays open and both readings are defensible. who: the sigla with their wording, „D „the hidden (protected) light“, S „the guarded light““. verdict: \"wrong\": the grammar or the lexicon excludes it; \"doubtful\": grammatically possible, but the context or the commentary speaks against it. reason: why, in one or two sentences, argued from the original as in the finding, a lecture with its time mark — a subordinate clause without the conjunction (\"because\" is set before it; in German verb last: \"gupta (√gup) zuerst ‚bewahrt‘ heißt\"). better: the rendering to prefer in „…“ with the sigla of the translations that have it, \"\" when none is better.
+  - presupposes: what the renderings rest on — described, never judged. One entry per rendering that stands apart from the others (translations reading alike in one entry; yours too, when it stands alone; never the machine translation's); [] when the finding has said it. who: the sigla with their wording, „D „the hidden (protected) light“, S „the guarded light““. basis: which reading of the text, which construction or which sense of a word the rendering presupposes, and which text it follows where that shows (the Tibetan, the bhāṣya, a commentary) — one or two sentences that read after the siglum („takes /gupta/ (√gup) as ‚hidden‘ …“), words of the original in /italic/, a lecture with its time mark. No verdict and no preference: never „wrong“, „doubtful“, „mistaken“, „misreads“, „correct“ or „better“ — say what the translation reads, not whether it is right; what you choose yourself belongs in decisions.
 - minor: one sentence on what differs in wording only or matters little (a misprint, a nuance) — worth a glance, not a discussion; nothing of the machine translation's; \"\" when there is nothing.
 - proposal: your translation of the sentence weighed by the comparison — every point decided (the other reading belongs in a note); where the text has a double sense one entry per sense, each with its label (\"First sense (theological)\"), else one entry with the label \"\"; [] when no reference translation other than a machine's is given. Each text a finished translation to be read aloud in class: fluent and idiomatic, every statement once, the word order free; square brackets only for words the original leaves implicit — never to show a construction or to repeat a clause (that belongs in decisions).
 - decisions: the decisions of the proposal, by point number, in one to three sentences; \"\" when units is [].
 - corrections: errors of your own analysis above that the comparison brings to light (a form misidentified, a gloss that does not fit), one sentence each; [] when there are none.
 - ambiguities: every place where the original itself admits more than one grammatical analysis — a sandhi or compound boundary that resolves in two ways (/kāryamṛta/: /kārya-mṛta/ or /kāri-amṛta/), a word division, the function of a case or a particle, the attachment of a word or a clause — whether or not a translation differs there, and even where you chose one reading with confidence. Name each one; do not decide whether it is worth naming. passage: only the word or compound concerned — the few words of a construction where its attachment is the question — in /italic/ as the text has it, never a whole segment or line; segment: its number; readings: each analysis in a few words, the form of the original first (\"/kārya-mṛta/ ‘dead products’\"), stated neutrally — no judgement such as „unlikely“, that belongs in why; chosen: the reading your analysis follows, word for word as under readings; why: one sentence on why. [] when the original admits only one analysis throughout.
-- Language of the comparison: finding, impact_note, minor, reason, decisions, corrections and why in %s, the labels of the proposal and grammar_note too; readings verbatim; the renderings in better and proposal in %s."
+- Language of the comparison: finding, impact_note, minor, basis, decisions, corrections and why in %s, the labels of the proposal and grammar_note too; readings verbatim; the renderings in proposal in %s."
           (if bcat-analysis-comparison-language
               (bcat-analysis--language bcat-analysis-comparison-language)
             lang)
@@ -385,6 +390,15 @@ and LECTURES ((NAME . BODY) …) on the sentence for it
    (if second (bcat-analysis--second-request second) "")
    "\n\nReturn the JSON object now."))
 
+(defconst bcat-analysis--describe-rule
+  "- The given translations are described, not judged: say which reading of the text, which construction or which sense of a word a translation presupposes, and which text it follows (one made from another version of the work follows that version, not the syntax of this text). Never call a translation wrong, doubtful, mistaken or better than another — in no text you write; what you choose yourself you state as your choice, with its reason from the original."
+  "The rule on the translations a request is given — Carsten 6.12.2026
+\(MSA IX.64/65): „Die vorhandenen Übersetzungen werden wertfrei
+beschrieben. „wrong“, „doubtful“, „Better:“ entfallen; es bleibt, welche
+Lesart oder Konstruktion eine Übersetzung voraussetzt.“  In every
+analysis (`bcat-analysis--print-rule-list') and in the request that
+places a translation added later (`bcat-analysis-align-system-prompt').")
+
 (defun bcat-analysis-align-system-prompt (target &optional source)
   "System prompt of the small request that places reference
 translations added by hand (§5.74 step 3c) — target language TARGET,
@@ -399,8 +413,9 @@ Rules:
 - segments: one entry per given segment; references: for every given reference translation the part that corresponds to this segment, quoted verbatim (not its notes). Mark with org bold *…* ONLY passages that shift the meaning against the original or against the given translation of the segment; stylistic variation is not marked.
 - shift: one line on what the marked passages shift, beginning with the translator name; \"\" when nothing is marked.
 - comparison: one or two sentences on the meaning-shifting differences of the new translation(s); \"\" when there are none.
+%s
 - Write in %s. Never mention yourself."
-            (or source "Classical Tibetan") lang)))
+            (or source "Classical Tibetan") bcat-analysis--describe-rule lang)))
 
 (defun bcat-analysis-align-user-prompt (sent-num verse segs refs &optional context second)
   "User prompt of the alignment request: SEGS ((NUM TEXT WYLIE
@@ -435,7 +450,7 @@ headings as lines with a colon, the rules word for word (20.11.)."
             "\n")))
 
 (defconst bcat-analysis--layers-rule
-  "- Other layers: the request may give the other layers on the verse as transmitted text — the verse in the other language, the bhāṣya, a commentary (one kept in Tibetan translation has its translators' wording). Read them before you analyse; analyse and return none of them. Check every decision of your analysis against them and correct it before you answer: number and case of a form (a gloss in the dual shows a dual); type and resolution of a compound (a gloss that paraphrases it decides between karmadhāraya and bahuvrīhi); what a pronoun refers to; which words belong together and what a case depends on; the sense of a term; how many members a list has. Where a Tibetan word of one layer renders a Sanskrit term of another, identify the two and analyse the word as that term. Say only what the layers as given show: a difference between two layers is one only when you can quote both sides from the request — never report a difference, a reading or a variant from memory. Where a layer reads your passage otherwise than you do, or the layers differ among themselves, say so in note, name the layer and give its words in /italic/; do not present your reading as the only one, and do not call a published translation wrong that follows one of the layers. Where a layer shows that a word of your passage may be miswritten (a commentary quotes the line with another word, the other language presupposes another), say so in note as a question of the text, and build no interpretation on the doubtful word.\n"
+  "- Other layers: the request may give the other layers on the verse as transmitted text — the verse in the other language, the bhāṣya, a commentary (one kept in Tibetan translation has its translators' wording). Read them before you analyse; analyse and return none of them. Check every decision of your analysis against them and correct it before you answer: number and case of a form (a gloss in the dual shows a dual); type and resolution of a compound (a gloss that paraphrases it decides between karmadhāraya and bahuvrīhi); what a pronoun refers to; which words belong together and what a case depends on; the sense of a term; how many members a list has. Where a Tibetan word of one layer renders a Sanskrit term of another, identify the two and analyse the word as that term. Say only what the layers as given show: a difference between two layers is one only when you can quote both sides from the request — never report a difference, a reading or a variant from memory. Where a layer reads your passage otherwise than you do, or the layers differ among themselves, say so in note, name the layer and give its words in /italic/; do not present your reading as the only one; of a published translation that follows one of the layers, say which layer it follows. Where a layer shows that a word of your passage may be miswritten (a commentary quotes the line with another word, the other language presupposes another), say so in note as a question of the text, and build no interpretation on the doubtful word.\n"
   "The rule of a request that is given the other layers on its verse
 \(`bcat-analysis--layers-block') — Carsten 6.12.: „Ja, einbauen“, the
 cross-check against bhāṣya, Sthiramati and the Sanskrit.  Each clause
@@ -997,14 +1012,15 @@ the JSON named (`bcat-analysis-without-field-names')."
                               (bcat-analysis--close-quotes object)))
 
 (defconst bcat-analysis--print-rule-list
-  '("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“)."
+  `("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“)."
     "- Numbers: the num of a segment is the number in square brackets before the segment in the request ([1909] is 1909). These numbers run through the whole text — never count the segments yourself, from 1 or otherwise, also where the request gives only a stretch of a longer text. Wherever you point to a segment — in a note, in the grammar, in the overview (the segment of a place under reading) — point to it by this number."
     "- A number names a segment, never a pāda: write „segment 305“ or „305“; a quarter of a verse is pāda a, b, c or d, a half-verse its first or second half."
     "- The reader never sees this request. Nothing in a text speaks of the request, of its material, of a stretch of it, or of what it shows or leaves out: name the source itself — the verse, the bhāṣya, the commentary, a translator — and what it says; where nothing settles a point, say that the point is open and what would settle it. A longer text may reach you in stretches: that is how it is sent, not how it is built — a sentence before or after the stretch is a sentence of the text like any other, named by its number."
     "- Write your final judgement only, and never correct yourself in the text: decide before you write, and do not state something and take it back in the same breath. Where two analyses stay possible, name both and say which you prefer and why."
     "- Your translation is your own, made from the original word by word. A machine translation among the reference translations is no source for it: never take over its sentences, and where your wording coincides with it through a whole segment, go through that segment against the original once more. The tool compares the two and reports the segments that are the machine's word for word."
     "- A difference that rests on a single syllable or letter of the transmitted text (bsten for bstan, po for no, a shad more or less) is first a question about the text, not about the meaning: say that the e-text or the edition may be at fault here, name the reading that would remove the difference, and what in the request speaks for either — the verse, the other language, the bhāṣya, the commentary's gloss. Only then, and marked as depending on it, what the difference would mean."
-    "- Before you decide between two readings or analyses, or call a translation doubtful or wrong, check it against everything the request gives — the other language, the bhāṣya, the commentary, the reference translations — and say what the decision rests on; a translation made from the Tibetan is judged by the Tibetan, not by the syntax of the Sanskrit. Where the given material does not settle it, leave it open and say what would settle it."
+    "- Before you decide between two readings or analyses, check it against everything the request gives — the other language, the bhāṣya, the commentary, the reference translations — and say what the decision rests on. Where the given material does not settle it, leave it open and say what would settle it."
+    ,bcat-analysis--describe-rule
     "- Describe the state of the text only as far as the request shows it: a reading in brackets or a variant is what the given edition prints. Do not say what manuscripts, other editions or scholars read unless the request gives it, and call the same reading the same thing throughout."
     "- Argue each point once: a question the text raises (a variant, an ambiguity, a rendering in dispute) is argued in one place — where it first arises — and everywhere else only named, with the number of that segment („see 305“). The line on a segment's syntax gives the skeleton and does not retell the grammar of the sentence; the grammar of the sentence does not repeat the segments' notes; the notes on concepts do not repeat one another.")
   "The rules every analysis shares — what stands in print, and whose
@@ -2302,15 +2318,38 @@ KNOWN has only C (no references at hand) every short word in capitals."
            return (let ((text (replace-regexp-in-string "[ \t]*\n[ \t]*" " " (bcat-analysis--field r 'text))))
                     (and (not (string-empty-p text)) text))))
 
+(defun bcat-analysis--unit-described (unit)
+  "What UNIT of the comparison says of single renderings, each as
+\((who . WHO) (reason . TEXT)).  Since 6.12.2026 what a rendering
+presupposes (`presupposes': who, basis) — Carsten: „Die vorhandenen
+Übersetzungen werden wertfrei beschrieben. „wrong“, „doubtful“,
+„Better:“ entfallen; es bleibt, welche Lesart oder Konstruktion eine
+Übersetzung voraussetzt.“  From an answer kept from before, its `doubts'
+\(who, verdict, reason, better): they say which renderings a point is
+about as they did; their verdict and their better rendering are printed
+no more (`bcat-analysis--point-block'), and a reason that begins with
+the conjunction its line once set itself stands without it (4.11.,
+bDen 15: „because because“)."
+  (or (mapcar (lambda (p) (list (cons 'who (bcat-analysis--field p 'who))
+                                (cons 'reason (bcat-analysis--field p 'basis))))
+              (alist-get 'presupposes unit))
+      (mapcar (lambda (d)
+                (list (cons 'who (bcat-analysis--field d 'who))
+                      (cons 'reason (replace-regexp-in-string
+                                     "\\`[ \t\n]*\\(?:[Bb]ecause\\|[Ss]ince\\|[Aa]s\\|[Ww]eil\\|[Dd]a\\)[ \t]+" ""
+                                     (bcat-analysis--field d 'reason)))))
+              (alist-get 'doubts unit))))
+
 (defun bcat-analysis--scholar-doubts (unit machine known)
-  "The doubts of UNIT that question a rendering other than a machine's:
-\((SIGLA . DOUBT) …), SIGLA those the doubt names without MACHINE's."
+  "What UNIT says of a rendering other than a machine's
+\(`bcat-analysis--unit-described'): ((SIGLA . ENTRY) …), SIGLA those the
+entry names without MACHINE's."
   (delq nil
         (mapcar (lambda (d)
                   (let ((sigla (cl-remove-if (lambda (s) (member s machine))
                                              (bcat-analysis--who-sigla (bcat-analysis--field d 'who) known))))
                     (and sigla (cons sigla d))))
-                (alist-get 'doubts unit))))
+                (bcat-analysis--unit-described unit))))
 
 (defun bcat-analysis--point-p (unit machine known)
   "Non-nil when UNIT of the comparison is a point for the discussion
@@ -2320,7 +2359,8 @@ the rendering of a translator other than a machine in question — or,
 where no rendering has a verdict, two such renderings standing apart."
   (and (not (eq 'green (bcat-analysis--rating (bcat-analysis--field unit 'rating))))
        (not (member (downcase (string-trim (bcat-analysis--field unit 'impact))) '("low" "gering")))
-       (if (cl-some (lambda (d) (not (string-empty-p (bcat-analysis--field d 'who)))) (alist-get 'doubts unit))
+       (if (cl-some (lambda (d) (not (string-empty-p (bcat-analysis--field d 'who))))
+                    (bcat-analysis--unit-described unit))
            (and (bcat-analysis--scholar-doubts unit machine known) t)
          (> (cl-count-if (lambda (r)
                            (let ((sigla (bcat-analysis--reading-sigla r)))
@@ -2447,13 +2487,14 @@ of a segment a paragraph each.  In the language of the comparison."
 (defun bcat-analysis--point-block (point machine known)
   "The paragraphs of POINT (`bcat-analysis-discussion-points') under
 Discussion points: its heading with the jump target and its segment,
-the renderings but a machine's, per rendering in question the verdict —
-why, and what is better —, without a verdict the finding; then what
-depends on it."
+the renderings but a machine's, per rendering described what it
+presupposes under its sigla („*T:* …“; 6.12.2026: no verdict, no
+„Better:“ — `bcat-analysis--unit-described'), without one the finding;
+then what depends on it."
   (let* ((label #'bcat-analysis--comparison-label)
          (one (lambda (s) (replace-regexp-in-string "[ \t]*\n[ \t]*" " " (string-trim (or s "")))))
          (u (plist-get point :unit)) (k (plist-get point :k)) (seg (plist-get point :segment))
-         (doubts (bcat-analysis--scholar-doubts u machine known))
+         (described (bcat-analysis--scholar-doubts u machine known))
          (note (funcall one (bcat-analysis--field u 'impact_note))))
     (string-join
      (delq nil
@@ -2470,24 +2511,16 @@ depends on it."
                                             (format "- %s :: %s" (bcat-analysis--field r 'sigla) text))))
                                       (alist-get 'readings u))))
               "\n"))
-            (if doubts
-                (mapcar (lambda (sd)
-                          (let* ((d (cdr sd))
-                                 (verdict (if (equal (downcase (bcat-analysis--field d 'verdict)) "wrong")
-                                              'wrong 'doubtful))
-                                 (reason (string-remove-suffix
-                                          "." (replace-regexp-in-string
-                                               "\\`\\(?:[Bb]ecause\\|[Ss]ince\\|[Aa]s\\|[Ww]eil\\|[Dd]a\\)[ \t]+" ""
-                                               (funcall one (bcat-analysis--field d 'reason)))))
-                                 (better (string-remove-suffix "." (funcall one (bcat-analysis--field d 'better)))))
-                            (concat (format "*%s — %s:*" (string-join (car sd) ", ") (funcall label verdict))
-                                    (if (string-empty-p reason) "" (concat " " reason "."))
-                                    (if (string-empty-p better) ""
-                                      (format " %s: %s." (funcall label 'better) better)))))
-                        doubts)
-              (let ((finding (funcall one (bcat-analysis--field u 'finding))))
-                (unless (string-empty-p finding)
-                  (list (format "*%s:* %s" (funcall label 'finding) finding)))))
+            (or (delq nil
+                      (mapcar (lambda (sd)
+                                (let ((reason (string-remove-suffix
+                                               "." (funcall one (bcat-analysis--field (cdr sd) 'reason)))))
+                                  (unless (string-empty-p reason)
+                                    (format "*%s:* %s." (string-join (car sd) ", ") reason))))
+                              described))
+                (let ((finding (funcall one (bcat-analysis--field u 'finding))))
+                  (unless (string-empty-p finding)
+                    (list (format "*%s:* %s" (funcall label 'finding) finding)))))
             (unless (string-empty-p note)
               (list (format "*%s:* %s" (funcall label 'depends) note)))))
      "\n\n")))
@@ -2505,7 +2538,7 @@ nil when there is nothing."
          (agree (cl-remove-if-not (lambda (u) (eq 'green (bcat-analysis--rating (bcat-analysis--field u 'rating)))) rest))
          (others (cl-remove-if (lambda (u) (memq u agree)) rest))
          (machine-only (cl-remove-if-not
-                        (lambda (u) (and (alist-get 'doubts u)
+                        (lambda (u) (and (bcat-analysis--unit-described u)
                                          (not (bcat-analysis--scholar-doubts u machine known))))
                         others))
          (minor (cl-remove-if (lambda (u) (memq u machine-only)) others))

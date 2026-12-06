@@ -2174,12 +2174,12 @@ discussion only (`bcat-analysis-comparison-points-contract')."
     (should (string-match-p "never from a translator's standing" sys))
     (should (string-match-p (regexp-quote "(S, I 0:15:24)") sys))
     (should (string-match-p "double sense" sys))
-    (should (string-match-p "finding, impact_note, minor, reason, decisions, corrections and why in German" sys))
-    (should (string-match-p "renderings in better and proposal in English" sys)))
+    (should (string-match-p "finding, impact_note, minor, basis, decisions, corrections and why in German" sys))
+    (should (string-match-p "renderings in proposal in English" sys)))
   (let ((bcat-analysis-comparison-language "en"))
     (should (string-match-p "decisions, corrections and why in English"
                             (bcat-analysis-sanskrit-system-prompt "de")))
-    (should (string-match-p "renderings in better and proposal in German"
+    (should (string-match-p "renderings in proposal in German"
                             (bcat-analysis-sanskrit-system-prompt "de")))))
 
 (ert-deftest bcat-analysis-comparison-points-contract ()
@@ -2195,13 +2195,14 @@ segment it stands in; no rating, no core, no weight.  A machine
 translation is no reference: never the reason for a point, never in
 question; what differs only in wording or matters little goes in
 `minor'.  The finding still argues from the original alone, lectures
-with their time mark; doubts, proposal, decisions, corrections stay.
+with their time mark; proposal, decisions, corrections stay (6.12.: what
+a rendering presupposes in place of the doubts).
 The user prompt names the machine translation as such."
   (dolist (sys (list (bcat-analysis-sanskrit-system-prompt "en")
                      (bcat-analysis-system-prompt "en")
                      (bcat-analysis-tibetan-system-prompt "en")))
     (dolist (key '("\"units\"" "\"passage\"" "\"segment\"" "\"readings\"" "\"sigla\"" "\"finding\""
-                   "\"impact\"" "\"impact_note\"" "\"doubts\"" "\"minor\"" "\"proposal\"" "\"decisions\""
+                   "\"impact\"" "\"impact_note\"" "\"presupposes\"" "\"minor\"" "\"proposal\"" "\"decisions\""
                    "\"corrections\""))
       (should (string-match-p (regexp-quote key) sys)))
     (dolist (gone '("\"rating\"" "\"core\"" "\"weight\"" "green|yellow|red" "\"green\":" "\"yellow\":" "\"red\":"))
@@ -2214,12 +2215,13 @@ The user prompt names the machine translation as such."
     (should (string-match-p "never the machine translation's" sys))
     (should (string-match-p "never from a translator's standing" sys))
     (should (string-match-p (regexp-quote "(S, I 0:15:24)") sys))
-    (should (string-match-p "\"wrong\": the grammar or the lexicon excludes it" sys))
-    (should (string-match-p "reason: .*without the conjunction" sys))
+    ;; 6.12.: no verdict on a rendering any more
+    (should-not (string-match-p "\"wrong\": " sys))
+    (should (string-match-p "basis: which reading of the text" sys))
     (should (string-match-p "double sense" sys))
     (should (string-match-p "- minor: " sys))
-    (should (string-match-p "reason, decisions, corrections and why in English" sys))
-    (should (string-match-p "renderings in better and proposal in English" sys)))
+    (should (string-match-p "basis, decisions, corrections and why in English" sys))
+    (should (string-match-p "renderings in proposal in English" sys)))
   (should (string-match-p
            (regexp-quote "Sigla for the comparison: C = your translation, D = Dyczkowski 2023, DM = DharmaMitra (a machine translation: no reference, for completeness only)")
            (bcat-analysis-sanskrit-user-prompt 1007 nil '((685 "atra")) '(("Dyczkowski 2023" . "d") ("DharmaMitra" . "m")))))
@@ -2323,7 +2325,11 @@ D4034, L-shaped are words), never inside a quotation (the readings)."
   (let ((pairs '(("A" . "As") ("I" . "Iv"))))
     (should (equal "- As, Iv :: As: „x“ / Iv: „y“\n\n*As — doubtful:* A literal rendering; I take it so."
                    (bcat-analysis-replace-sigla
-                    "- A, I :: A: „x“ / I: „y“\n\n*A — doubtful:* A literal rendering; I take it so." pairs))))
+                    "- A, I :: A: „x“ / I: „y“\n\n*A — doubtful:* A literal rendering; I take it so." pairs)))
+    ;; 6.12.: the label of a rendering described — its sigla alone
+    (should (equal "*As:* A literal rendering; I take it so.\n\n*As, Iv:* A second one."
+                   (bcat-analysis-replace-sigla
+                    "*A:* A literal rendering; I take it so.\n\n*A, I:* A second one." pairs))))
   ;; nothing to exchange: the text itself
   (should (equal "- L :: „a“" (bcat-analysis-replace-sigla "- L :: „a“" '(("L" . "L")))))
   (should (equal "- L :: „a“" (bcat-analysis-replace-sigla "- L :: „a“" nil)))
@@ -2464,26 +2470,35 @@ per sense, *Entscheidungen:*) stands under the tables since 4.11.
                    "*Weight:* " "*** Corrections to the analysis"))
         (should (string-match-p (regexp-quote s) en))))))
 
-(ert-deftest bcat-analysis-comparison-doubts-contract ()
-  "Carsten 2.11.: „die Auswertung der Comparison mit Schlußfolgerung …
-immer, wenn möglich und es nötig erscheint. In der Klasse will ich dann
-sagen können: x übersetzt so und so, ich bin mir nicht sicher, ob das
-richtig ist weil … Dafür müsste ich es übersichtlich sehen.“  Every
-yellow and red unit names its doubts — who renders how, how sure
-\(doubtful / wrong), why, what is better — and the rating follows the
-verdict: red as soon as a reading is wrong (TĀ 1.1: gupta „hidden“
-rejected, yet rated yellow)."
+(ert-deftest bcat-analysis-comparison-describes-the-translations ()
+  "Carsten 6.12.2026 (MSA IX.64/65, entscheidungen-IX.64-65.org): „Die
+vorhandenen Übersetzungen werden wertfrei beschrieben. „wrong“,
+„doubtful“, „Better:“ entfallen; es bleibt, welche Lesart oder
+Konstruktion eine Übersetzung voraussetzt.“  The comparison asks per
+rendering for what it presupposes — who, basis — and for no verdict and
+no better rendering any more; every request is told in general that the
+given translations are described, not judged.
+Until then (Carsten 2.11.: „x übersetzt so und so, ich bin mir nicht
+sicher, ob das richtig ist weil …“) every point named its doubts: who,
+verdict doubtful / wrong, reason, better."
   (dolist (sys (list (bcat-analysis-sanskrit-system-prompt "en")
                      (bcat-analysis-system-prompt "en")
                      (bcat-analysis-tibetan-system-prompt "en")))
-    (dolist (key '("\"doubts\"" "\"who\"" "\"verdict\"" "\"reason\"" "\"better\""))
+    (dolist (key '("\"presupposes\"" "\"who\"" "\"basis\""))
       (should (string-match-p (regexp-quote key) sys)))
-    (should (string-match-p "\"wrong\": the grammar or the lexicon excludes it" sys))
-    (should (string-match-p "\"doubtful\": " sys))
-    ;; 18.11.: no rating that would follow the verdict
-    (should-not (string-match-p "red as soon as one reading is wrong" sys))
-    (should (string-match-p "draw the conclusion wherever the text allows one" sys))
-    (should (string-match-p "reason: .*without the conjunction" sys))))
+    (dolist (gone '("\"doubts\"" "\"verdict\"" "\"better\"" "doubtful|wrong"
+                    "I am not sure that is right" "or call a translation doubtful or wrong"))
+      (should-not (string-match-p (regexp-quote gone) sys)))
+    (should (string-match-p "which reading of the text, which construction" sys))
+    (should (string-match-p "The given translations are described, not judged" sys)))
+  ;; the rule of every request, a commentary's too — and of the small
+  ;; request that places a translation added later (its „shift“ line)
+  (should (string-match-p "The given translations are described, not judged" (bcat-analysis--print-rules)))
+  (should (string-match-p "The given translations are described, not judged"
+                          (bcat-analysis-align-system-prompt "en")))
+  ;; a translation that follows another layer is said to follow it
+  (should-not (string-match-p "call a published translation wrong" bcat-analysis--layers-rule))
+  (should (string-match-p "say which layer it follows" bcat-analysis--layers-rule)))
 
 (defconst bcat-analysis-test--doubts-answer
   "{\"segments\": [], \"translation\": \"May my heart flash forth.\",
@@ -2565,7 +2580,8 @@ class shows every yellow and red unit with them."
       (should (string-match-p (regexp-quote key) sys)))
     ;; 18.11.: no rating; the grammar decides the verdict and the certainty
     (should (string-match-p "\"one\" when the grammar or the lexicon excludes the others" sys))
-    (should (string-match-p "\"wrong\": the grammar or the lexicon excludes it" sys)))
+    ;; 6.12.: no verdict on a rendering any more
+    (should-not (string-match-p "\"wrong\": " sys)))
   (let* ((parsed (bcat-analysis-parse
                   (concat "{\"segments\": [], \"units\": ["
                           "{\"passage\": \"/klu sgrub slob ma zla grags yin/\", \"rating\": \"yellow\", \"core\": \"one or two persons\","
@@ -2715,8 +2731,9 @@ what it is.  Without a point: „None“.  An answer without units (before
                     "**** <<point-1>>1. /amākhyakalāsvarūpam/ (⟦2⟧)\n"
                     "- C :: „whose essential nature is the digit called amā“\n"
                     "- D :: „the possessor of which is the energy of the New Moon“\n\n"
-                    "*D — doubtful:* the head of the compound is /svarūpa/, not a possessor."
-                    " Better: „whose essential nature is the digit called amā“ (C).\n\n"
+                    ;; 6.12.: an answer of before — its verdict and its
+                    ;; „Better:“ are printed no more
+                    "*D:* the head of the compound is /svarūpa/, not a possessor.\n\n"
                     "*What depends on it:* Whether the body is the nature or merely has it.\n\n"
                     "*Not at issue:* 1 passage(s) on which all agree · only DharmaMitra differs: "
                     "/katipaya-kāla-mṛta-antara-vailakṣaṇyāt/ · minor: /avidyamānaṃ mṛtam/.\n\n"
@@ -2724,7 +2741,33 @@ what it is.  Without a point: „None“.  An answer without units (before
                     "*** DharmaMitra (machine translation, for completeness)\n"
                     "*DharmaMitra:* It is supreme.\n\nSuch is the meaning.")
                    out))
-    (should-not (string-match-p "cellcolor\\|yellow\\|green\\|Overview\\|For the class" out)))
+    (should-not (string-match-p "cellcolor\\|yellow\\|green\\|Overview\\|For the class" out))
+    (should-not (string-match-p "doubtful\\|wrong\\|Better" out)))
+  ;; 6.12. (Carsten: „wertfrei beschrieben“): what a rendering
+  ;; presupposes, under its siglum — and that alone makes the point
+  (let* ((answer '((translation . "Own translation.")
+                   (segments ((num . 2) (words ((word . "amā-ākhya-kalā-svarūpam")))))
+                   (units
+                    ((passage . "/amākhyakalāsvarūpam/")
+                     (readings ((sigla . "C") (text . "„whose essential nature is the digit called amā“"))
+                               ((sigla . "D") (text . "„the possessor of which is the energy of the New Moon“"))
+                               ((sigla . "DM") (text . "„whose true essence is the sixteenth digit“")))
+                     (finding . "A compound with /svarūpa/ as its last member.") (impact . "medium")
+                     (impact_note . "Whether the body is the nature or merely has it.")
+                     (presupposes ((who . "D „the possessor of which …“")
+                                   (basis . "takes the compound as a bahuvrīhi of possession, /svarūpa/ as what is possessed."))
+                                  ((who . "DM „the sixteenth digit“") (basis . "a machine's")))))))
+         (out (bcat-analysis-comparison answer bcat-analysis-test--discussion-refs "en"
+                                        bcat-analysis-test--discussion-base)))
+    (should (string-match-p
+             (regexp-quote (concat "- D :: „the possessor of which is the energy of the New Moon“\n\n"
+                                   "*D:* takes the compound as a bahuvrīhi of possession, /svarūpa/ as what is possessed.\n\n"
+                                   "*What depends on it:* Whether the body is the nature or merely has it."))
+             out))
+    (should-not (string-match-p "\\*DM:\\*\\|a machine's" out))
+    (should (equal '((2 . "*Discuss:* /amākhyakalāsvarūpam/ — D: „the possessor of which is the energy of the New Moon“; here: „whose essential nature is the digit called amā“ (→ [[point-1][point 1]])"))
+                   (bcat-analysis-discuss-lines answer bcat-analysis-test--discussion-refs
+                                                bcat-analysis-test--discussion-base))))
   ;; German
   (let* ((bcat-analysis-comparison-language "de")
          (out (bcat-analysis-comparison bcat-analysis-test--discussion-answer
@@ -2733,7 +2776,8 @@ what it is.  Without a point: „None“.  An answer without units (before
     (should (string-match-p
              (regexp-quote (concat "*** Diskussionspunkte\n**** <<point-1>>1. /amākhyakalāsvarūpam/ (⟦2⟧)\n"))
              out))
-    (should (string-match-p (regexp-quote "*D — fraglich:* ") out))
+    (should (string-match-p (regexp-quote "\n\n*D:* the head of the compound") out))
+    (should-not (string-match-p "fraglich\\|abzulehnen\\|Besser" out))
     (should (string-match-p (regexp-quote "*Was daran hängt:* ") out))
     (should (string-match-p (regexp-quote "*Unstrittig:* 1 Stelle(n), an denen alle übereinstimmen · nur DharmaMitra weicht ab: ") out))
     (should (string-match-p (regexp-quote "*** DharmaMitra (maschinelle Übersetzung, der Vollständigkeit halber)\n*DharmaMitra:* ") out)))
@@ -2879,9 +2923,9 @@ when `bcat-analysis-comparison-language' says so (default nil).  The
 target comes with the rump (`target-lang') into the context."
   (should (null (eval (car (get 'bcat-analysis-comparison-language 'standard-value)))))
   (let ((bcat-analysis-comparison-language nil))
-    (should (string-match-p "reason, decisions, corrections and why in English"
+    (should (string-match-p "basis, decisions, corrections and why in English"
                             (bcat-analysis-sanskrit-system-prompt "en")))
-    (should (string-match-p "reason, decisions, corrections and why in German"
+    (should (string-match-p "basis, decisions, corrections and why in German"
                             (bcat-analysis-sanskrit-system-prompt "de")))
     (let ((parsed (bcat-analysis-parse bcat-analysis-test--units-answer)))
       (should (string-match-p "^\\*\\*\\* Discussion points$" (bcat-analysis-comparison parsed nil "en")))
@@ -2899,7 +2943,7 @@ target comes with the rump (`target-lang') into the context."
                                           (cons '(target-lang . "en") (bcat-analysis-test--base))
                                           parsed nil))))))
   (let ((bcat-analysis-comparison-language "de"))
-    (should (string-match-p "reason, decisions, corrections and why in German"
+    (should (string-match-p "basis, decisions, corrections and why in German"
                             (bcat-analysis-sanskrit-system-prompt "en")))
     (should (string-match-p "^\\*\\*\\* Diskussionspunkte$"
                             (bcat-analysis-comparison
