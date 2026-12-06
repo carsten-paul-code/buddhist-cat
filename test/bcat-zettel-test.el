@@ -565,6 +565,39 @@ middle of a note links by its own name only."
     (should (equal "*[[denote:20261012T123039][rigs]]* (kula): family."
                    (bcat-zettel-link "*rigs* (kula): family." "tradition_saiva")))))
 
+(ert-deftest bcat-zettel-concept-head-of-several-terms ()
+  "6.12.2026 (condensed of MSA IX.65; eight heads in the course folders):
+the head of a concept may name several terms — „/gnas/ or /rten/
+\(āśraya): …“, „/rten/ and /gnas/: …“, „*atīta*, *pratyutpanna*,
+*anāgata* (past, present, future): …“, „*bheda* / *abheda*: …“.  The
+whole of it is the head (the note begins after its colon); a start names
+the first term, what stands in parentheses, the further terms, and
+whether they are a group — anything but names of one concept, which
+„or“ joins.  Each term links by its own name; the equivalent in
+parentheses serves the names of one concept, not the members of a group."
+  (let* ((text "/gnas/ or /rten/ (āśraya): basis.")
+         (start (car (bcat-zettel-concept-starts text))))
+    (should (equal "/gnas/ or /rten/ (āśraya):" (and start (substring text (nth 0 start) (nth 1 start)))))
+    (should (equal '("/gnas/" "āśraya" ("/rten/") nil) (nthcdr 2 start))))
+  (should (equal '("/rten/" nil ("/gnas/") t)
+                 (nthcdr 2 (car (bcat-zettel-concept-starts "/rten/ and /gnas/: support and abode.")))))
+  (should (equal '("*atīta*" "past, present, future" ("*pratyutpanna*" "*anāgata*") t)
+                 (nthcdr 2 (car (bcat-zettel-concept-starts
+                                 "*atīta*, *pratyutpanna*, *anāgata* (past, present, future): the three times.")))))
+  (should (equal '("*bheda*" nil ("*abheda*") t)
+                 (nthcdr 2 (car (bcat-zettel-concept-starts "*bheda* / *abheda*: difference and non-difference.")))))
+  (should (equal '("*bimba*" "'image'" nil nil)
+                 (nthcdr 2 (car (bcat-zettel-concept-starts "*bimba* ('image'): the image.")))))
+  ;; no colon after the terms: no head
+  (should-not (bcat-zettel-concept-starts "/thabs chen/ and /mahopāya/ are the same."))
+  (bcat-zettel-test--with-kasten
+    (let ((linked (bcat-zettel-link (concat "/kalā/ or /'byin pa/ (visarga): a part. "
+                                            "/phung po/ and /'byin pa/ (visarga): both."))))
+      (should (equal (concat "/[[denote:20261027T135714][kalā]]/ or /[[denote:20261016T140000]['byin pa]]/ (visarga): a part. "
+                             "/[[denote:20250522T150000][phung po]]/ and /'byin pa/ (visarga): both.")
+                     linked))
+      (should (equal linked (bcat-zettel-link linked))))))
+
 (ert-deftest bcat-zettel-link-equivalent-leaves-tradition ()
   "The equivalent a head links by does not decide the tradition — the
 rule adds links and changes none (5.12.2026: counted, the two Śaiva

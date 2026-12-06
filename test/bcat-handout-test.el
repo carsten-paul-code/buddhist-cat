@@ -591,6 +591,45 @@ no term stays as it is."
   (should-not (bcat-handout-key-concepts '(nil "" "  ")))
   (should-not (bcat-handout-key-concepts nil)))
 
+(ert-deftest bcat-handout-key-concepts-head-of-several-terms ()
+  "6.12.2026, condensed of MSA IX.65: three notes of Sthiramati's
+commentary stood in the German list without their terms — „Grundlage,
+Stütze oder Grund; hier …“ for „/gnas/ or /rten/ (āśraya): basis,
+support, or ground; here …“.  A head that names several terms was no
+head for the tool, so the note was an entry without a term; the request
+\(bcat-concepts.el) read the head as one and left it out of its answer.
+The head of a concept may name several terms — joined by „or“, „and“, a
+comma, a slash, „·“ — and prints them joined by „·“.  Joined by „or“
+they are names of one concept, and the entry is one with the entry of
+either name; otherwise they are a group, which is a concept of its own —
+a note on a pair is not the note on one of the two."
+  (should (equal (concat "/gnas/ · /rten/ (āśraya): basis, support, or ground.\n\n"
+                         "/bdag gi don/ · /gzhan gyi don/: svārtha and parārtha.\n\n"
+                         "*atīta* · *pratyutpanna* · *anāgata* (past, present, future): the three times.\n\n"
+                         "*bheda* · *abheda*: difference and non-difference.")
+                 (bcat-handout-key-concepts
+                  '("/gnas/ or /rten/ (āśraya): basis, support, or ground."
+                    "/bdag gi don/ and /gzhan gyi don/: svārtha and parārtha."
+                    "*atīta*, *pratyutpanna*, *anāgata* (past, present, future): the three times."
+                    "*bheda* / *abheda*: difference and non-difference."))))
+  ;; names of one concept: one entry with the entry of either name
+  (should (equal "*āśraya* · /gnas/ · /rten/ ('basis'): the support."
+                 (bcat-handout-key-concepts
+                  '("*āśraya* ('basis'): the support."
+                    "/gnas/ or /rten/ (āśraya): basis, support, or ground."))))
+  ;; a group is a concept of its own, once — in whatever order it is named
+  (should (equal (concat "*āśraya* ('basis'): the support.\n\n"
+                         "/rten/ · /gnas/: support and abode.\n\n"
+                         "/gnas/ ('abode'): the abode.")
+                 (bcat-handout-key-concepts
+                  '("*āśraya* ('basis'): the support."
+                    "/rten/ and /gnas/: support and abode."
+                    "/gnas/ ('abode'): the abode."
+                    "/gnas/, /rten/: the pair again."))))
+  ;; what only looks like it is none: no colon after the terms
+  (should (equal "/thabs chen/ and /mahopāya/ are the same."
+                 (bcat-handout-key-concepts '("/thabs chen/ and /mahopāya/ are the same.")))))
+
 (defun bcat-handout-test--concept-answers ()
   "The answers of `bcat-handout-test--with-concepts', as a function of a
 request's kind: the Sanskrit verse names *bimba*, the Tibetan verse

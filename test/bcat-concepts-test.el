@@ -198,6 +198,31 @@ What follows the request (the PDFs) follows all the same, once."
       (should (equal "*bimba* ('image'): das Bild.\n\n/zla ba/ (candra): der Mond."
                      (bcat-concepts-text handout))))))
 
+(ert-deftest bcat-concepts-head-of-several-terms-stays ()
+  "6.12.2026, condensed of MSA IX.65: „/gnas/ or /rten/ (āśraya): basis,
+support, or ground; …“ stood in the German list as „Grundlage, Stütze
+oder Grund; …“ — without its terms.  The request shows the entry with
+its head, and the answer leaves the head out, as asked; the tool took
+the entry for one without a head and printed the answer as the whole of
+it.  A head of several terms is a head: it stays, the note comes from
+the answer."
+  (bcat-concepts-test--with-lead
+    (let* ((bcat-analysis-overview-language "de")
+           (handout (bcat-concepts-test--handout
+                     lead "en"
+                     "/gnas/ or /rten/ (āśraya): basis, support, or ground."
+                     "/rten/ and /gnas/: āśraya and sthāna — 'support' and 'abode'.")))
+      (should (string-match-p "^1\\. /gnas/ · /rten/ (āśraya): basis, support, or ground\\.$"
+                              (bcat-concepts-user-prompt handout)))
+      (bcat-concepts-test--with-request
+          (concat "{\"concepts\": ["
+                  "{\"n\": 1, \"paren\": \"āśraya\", \"note\": \"Grundlage, Stütze oder Grund.\"}, "
+                  "{\"n\": 2, \"paren\": \"\", \"note\": \"āśraya und sthāna — „Stütze“ und „Aufenthaltsort“.\"}]}")
+        (bcat-concepts-fetch handout))
+      (should (equal (concat "/gnas/ · /rten/ (āśraya): Grundlage, Stütze oder Grund.\n\n"
+                             "/rten/ · /gnas/: āśraya und sthāna — „Stütze“ und „Aufenthaltsort“.")
+                     (bcat-concepts-text handout))))))
+
 ;; ----------------------------------------------------------------------------
 ;; In the condensed, and with the fetch
 ;; ----------------------------------------------------------------------------

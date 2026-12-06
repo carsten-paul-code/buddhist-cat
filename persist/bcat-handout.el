@@ -556,13 +556,16 @@ segment, not among the translations compared; only for a sentence with
 (defun bcat-handout--concept-entries (text)
   "TEXT, the concepts noted at one segment, as its entries — a paragraph
 may have several („/rdo rje gdan/ (vajrāsana): … /bdud/ (Māra): …“) —,
-each (:term TERM :paren PAREN :rest REST :keys NAMES): an entry begins
-where `bcat-zettel-concept-starts' says a concept begins — the term in
-bold or italics, at the start, at the start of a line or after the end
-of a sentence; a word in bold inside a note opens none (5.12.2026: one
-definition with the linking to the zettels, which goes by the same
-heads).  What names no term is an entry of its own (:text; its key the
-text)."
+each (:term TERM :more TERMS :paren PAREN :rest REST :keys NAMES): an
+entry begins where `bcat-zettel-concept-starts' says a concept begins —
+the term in bold or italics, at the start, at the start of a line or
+after the end of a sentence; a word in bold inside a note opens none
+\(5.12.2026: one definition with the linking to the zettels, which goes
+by the same heads).  A head of several terms (6.12.2026): TERM the
+first, TERMS the further ones, latest first; names of one concept
+\(„/gnas/ or /rten/“) are each a name of the entry, a group („/rten/ and
+/gnas/“) is one name, the group.  What names no term is an entry of its
+own (:text; its key the text)."
   (let* ((text (string-trim (or text "")))
          (starts (bcat-zettel-concept-starts text)))
     (let ((out '())
@@ -570,12 +573,15 @@ text)."
       (unless (string-empty-p lead)
         (push (list :text lead :keys (list (bcat-zettel-concept-plain lead))) out))
       (cl-loop for (start . rest) on starts
-               do (pcase-let ((`(,_beg ,head-end ,term ,paren) start))
-                    (push (list :term term :paren paren
+               do (pcase-let ((`(,_beg ,head-end ,term ,paren ,more ,group) start))
+                    (push (list :term term :more (reverse more) :paren paren
                                 :rest (string-trim (substring text head-end
                                                               (if rest (car (car rest)) (length text))))
-                                :keys (cons (bcat-zettel-concept-plain term)
-                                            (bcat-zettel-concept-equivalents paren)))
+                                :keys (let ((names (mapcar #'bcat-zettel-concept-plain (cons term more))))
+                                        (if group
+                                            ;; a group is a concept of its own, in whatever order
+                                            (list (string-join (sort names #'string<) " · "))
+                                          (append names (bcat-zettel-concept-equivalents paren)))))
                           out)))
       (nreverse out))))
 
@@ -608,11 +614,14 @@ first, under the terms of both (:more).  nil when there is none."
                                 kept)))
           (if (not same)
               (push entry kept)
-            ;; its term beside the first one's, when that does not name it
-            (let ((term (plist-get entry :term)))
-              (when (and term (plist-get same :term)
-                         (not (member (bcat-zettel-concept-plain term) (plist-get same :keys))))
-                (plist-put same :more (cons term (plist-get same :more)))))
+            ;; its terms beside the first one's, where that does not name them
+            (when (and (plist-get entry :term) (plist-get same :term))
+              (dolist (term (cons (plist-get entry :term) (reverse (plist-get entry :more))))
+                (let ((name (bcat-zettel-concept-plain term)))
+                  (unless (or (member name (plist-get same :keys))
+                              (member name (mapcar #'bcat-zettel-concept-plain
+                                                   (cons (plist-get same :term) (plist-get same :more)))))
+                    (plist-put same :more (cons term (plist-get same :more)))))))
             (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
                                             :test #'equal))))))
     (nreverse kept)))

@@ -141,28 +141,64 @@ is no stub.  With TRADITION those that belong in a text of it
     (or (cl-find-if-not (lambda (id) (plist-get (tibetan-zettel-highlight-entry id) :stub)) ids)
         (car ids))))
 
+(defconst bcat-zettel--concept-term "\\(?:\\*[^*\n]+\\*\\|/[^/\n]+/\\)"
+  "A term at the head of a concept: in bold or in italics.")
+
+(defconst bcat-zettel--concept-names "\\(?:or\\|oder\\)"
+  "What joins two terms at the head of a concept as names of ONE concept
+\(„/gnas/ or /rten/ (āśraya): …“).")
+
+(defconst bcat-zettel--concept-joint
+  (concat "\\(?:[ \t]*[,/·][ \t]*\\(?:\\(?:and\\|und\\|" "or\\|oder" "\\)[ \t]+\\)?"
+          "\\|[ \t]+\\(?:and\\|und\\|" "or\\|oder" "\\)[ \t]+\\)")
+  "What joins two terms at the head of a concept: „and“, „or“, a comma, a
+slash, „·“.")
+
 (defconst bcat-zettel-concept-head
-  "\\(\\*[^*\n]+\\*\\|/[^/\n]+/\\)\\(?:[ \t]*(\\([^()\n]*\\))\\)?[ \t]*:"
+  (concat "\\(" bcat-zettel--concept-term "\\)"
+          "\\(\\(?:" bcat-zettel--concept-joint bcat-zettel--concept-term "\\)*\\)"
+          "\\(?:[ \t]*(\\([^()\n]*\\))\\)?[ \t]*:")
   "How a concept begins in the notes of the files: its term in bold or
 italics (the fetch's: „the term in *bold*“; a commentary document's
-/italic/), what stands in parentheses after it — its equivalent in the
-other language, or a gloss —, a colon.")
+/italic/) — or several, joined (`bcat-zettel--concept-joint'; 6.12.2026:
+„/gnas/ or /rten/ (āśraya): …“ was no head, and its terms were gone from
+the German key concepts of MSA IX.65) —, what stands in parentheses
+after them — the equivalent in the other language, or a gloss —, a
+colon.  Group 1 the first term, 2 the further ones with what joins them,
+3 the parentheses.")
 
 (defun bcat-zettel-concept-starts (text)
   "Where the concepts of TEXT — the concepts noted at one segment —
-begin, in order, each (BEG END TERM PAREN): `bcat-zettel-concept-head'
-from BEG to END, TERM with its markup (and its link), PAREN what stands
-in parentheses, or nil.  A concept begins at the start of TEXT, at the
-start of a line or after the end of a sentence — a word in bold or
-italics inside a note opens none.  One definition for the linking
-\(`bcat-zettel-link') and for the key concepts of the handout
-\(`bcat-handout--concept-entries')."
+begin, in order, each (BEG END TERM PAREN MORE GROUP):
+`bcat-zettel-concept-head' from BEG to END, TERM its term — the first of
+several — with its markup (and its link), PAREN what stands in
+parentheses, or nil, MORE the further terms of the head, GROUP non-nil
+when its terms are a group („/rten/ and /gnas/“, a pair) and not names of
+one concept („/gnas/ or /rten/“, `bcat-zettel--concept-names').  A
+concept begins at the start of TEXT, at the start of a line or after the
+end of a sentence — a word in bold or italics inside a note opens none.
+One definition for the linking \(`bcat-zettel-link') and for the key
+concepts of the handout \(`bcat-handout--concept-entries')."
   (let ((starts '()) (pos 0))
     (while (string-match bcat-zettel-concept-head text pos)
-      (let ((beg (match-beginning 0)))
+      (let ((beg (match-beginning 0)) (end (match-end 0))
+            (term (match-string 1 text)) (paren (match-string 3 text))
+            (rest (match-string 2 text)))
         (if (string-match-p "\\(?:\\`\\|[.!?…;]['\"’”)]*\\|\n\\)[ \t\n]*\\'" (substring text 0 beg))
-            (progn (push (list beg (match-end 0) (match-string 1 text) (match-string 2 text)) starts)
-                   (setq pos (match-end 0)))
+            (let ((more '()) (joints '()) (at 0))
+              (while (string-match bcat-zettel--concept-term rest at)
+                (push (substring rest at (match-beginning 0)) joints)
+                (push (match-string 0 rest) more)
+                (setq at (match-end 0)))
+              (push (list beg end term paren (nreverse more)
+                          (and (cl-some (lambda (joint)
+                                          (not (string-match-p
+                                                (concat "\\`[ \t]*" bcat-zettel--concept-names "[ \t]*\\'")
+                                                joint)))
+                                        joints)
+                               t))
+                    starts)
+              (setq pos end))
           (setq pos (1+ beg)))))
     (nreverse starts)))
 
@@ -217,8 +253,9 @@ not decide the tradition.  The rule adds links and changes none
 \(5.12.2026: with the equivalents counted the Sthiramati document of
 IX.63 turned Yogācāra, by sāṃbhogikakāya and svārtha, and /dga' ldan/,
 whose zettel has no tradition, lost its link)."
-  (delq nil (mapcar (lambda (start) (cdr (bcat-zettel--head-term (nth 2 start))))
-                    (bcat-zettel-concept-starts text))))
+  (delq nil (mapcar (lambda (term) (cdr (bcat-zettel--head-term term)))
+                    (cl-loop for start in (bcat-zettel-concept-starts text)
+                             append (cons (nth 2 start) (nth 4 start))))))
 
 (defun bcat-zettel--link-heads (text &optional tradition)
   "TEXT with the term each of its concepts begins with linked to its
@@ -229,14 +266,20 @@ before, the bare term where neither has a zettel.  A word in italics
 inside a note is a quotation, and a link there someone's own: both
 stay."
   (let ((out '()) (pos 0))
-    (pcase-dolist (`(,beg ,_end ,term ,paren) (bcat-zettel-concept-starts text))
-      (pcase-let ((`(,mark . ,bare) (bcat-zettel--head-term term)))
-        (when bare
-          (let ((id (cl-some (lambda (name) (bcat-zettel--id-for name tradition))
-                             (bcat-zettel--head-names bare paren))))
-            (push (substring text pos beg) out)
-            (push (if id (format "%s[[denote:%s][%s]]%s" mark id bare mark) (concat mark bare mark)) out)
-            (setq pos (+ beg (length term)))))))
+    (pcase-dolist (`(,beg ,_end ,term ,paren ,more ,group) (bcat-zettel-concept-starts text))
+      (let ((at beg))
+        ;; each term of the head, where it stands
+        (dolist (one (cons term more))
+          (setq at (string-search one text at))
+          (pcase-let ((`(,mark . ,bare) (bcat-zettel--head-term one)))
+            (when bare
+              (let ((id (cl-some (lambda (name) (bcat-zettel--id-for name tradition))
+                                 ;; the equivalent names the one concept, not the members of a group
+                                 (if group (list bare) (bcat-zettel--head-names bare paren)))))
+                (push (substring text pos at) out)
+                (push (if id (format "%s[[denote:%s][%s]]%s" mark id bare mark) (concat mark bare mark)) out)
+                (setq pos (+ at (length one))))))
+          (setq at (+ at (length one))))))
     (push (substring text pos) out)
     (apply #'concat (nreverse out))))
 
