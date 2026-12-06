@@ -1505,6 +1505,12 @@ again, and it would have stood at the segments twice."
                           (cons (car r) (bcat-analysis-strip-marks (cdr r)))))
                       compared))))
 
+(defun bcat-sentence--segments-without-translation (file seg-nums)
+  "Those of SEG-NUMS that have no ⟦N⟧ translation in the template FILE —
+the segments an analysis has not reached, in the order given."
+  (let ((segments (bcat-sentence--segments-part (bcat-sentence--text file))))
+    (cl-remove-if (lambda (n) (string-match-p (format "^⟦%d⟧ " n) segments)) seg-nums)))
+
 (defun bcat-sentence-fetch-state (file seg-nums)
   "What C-c u G still has to do for the template FILE with SEG-NUMS:
 `full' while a segment has no ⟦N⟧ translation, or — a bilingual file
@@ -1515,10 +1521,9 @@ limit held — fetched alone and placed by the alignment request);
 `align' when a reference under Translations compared appears in no
 segment (added by hand) — a machine translation does not count —; nil
 when the file is complete."
-  (let* ((text (bcat-sentence--text file))
-         (segments (bcat-sentence--segments-part text)))
+  (let ((text (bcat-sentence--text file)))
     (cond
-     ((cl-some (lambda (n) (not (string-match-p (format "^⟦%d⟧ " n) segments))) seg-nums)
+     ((bcat-sentence--segments-without-translation file seg-nums)
       'full)
      ((and (string-match-p "^#\\+CAT_PARALLEL_SEGMENTS:[ \t]*[0-9]" text)
            (not (string-match-p "^\\*\\* Segment [0-9]+ · \\(?:Tib\\|Skt\\)\\. " text)))

@@ -2190,6 +2190,65 @@ to do."
         (should (bcat-sentence-fetch-state doc '(626 627)))
         (should (directory-files bcat-analysis-response-directory nil "\\`comm-IX"))))))
 
+(defun bcat-commentary-test--part-answer (segments sentences)
+  "A commentary answer: SEGMENTS ((NUM . TRANSLATION) …) and SENTENCES
+((NUM . GRAMMAR) …)."
+  (concat "{\"segments\": ["
+          (mapconcat (lambda (s) (bcat-commentary-test--segment (car s) 0 (cdr s))) segments ", ")
+          "], \"sentences\": ["
+          (mapconcat (lambda (s) (format "{\"num\": %d, \"grammar\": %S}" (car s) (cdr s))) sentences ", ")
+          "]}"))
+
+(defun bcat-commentary-test--answers-in-parts (kind)
+  "Sthiramati on IX.16 in three parts of at most four segments
+\(626–628, 629–632, 633–635), each part with its own segments — but the
+second counts its four itself, 1–4."
+  (pcase kind
+    ("bcat-commentary-1" (bcat-commentary-test--part-answer
+                          '((626 . "To show the example:") (627 . "„Just as …") (628 . "… does not appear“"))
+                          '((258 . "First.") (259 . "Second."))))
+    ("bcat-commentary-2" (bcat-commentary-test--part-answer
+                          '((1 . "so he says;") (2 . "for example …") (3 . "To show the meaning:")
+                            (4 . "„likewise …"))
+                          '((260 . "Third.") (261 . "Fourth."))))
+    ("bcat-commentary-3" (bcat-commentary-test--part-answer
+                          '((633 . "… does not appear“ —") (634 . "so he says;") (635 . "in the same way …"))
+                          '((262 . "Fifth.") (263 . "Sixth."))))
+    (_ (bcat-commentary-test--answers kind))))
+
+(ert-deftest bcat-commentary-fetch-part-without-its-segments ()
+  "6.12. (MSA IX.64/65, Sthiramati 812–814): the second part of the
+commentary answered — readable, with the grammar of its sentences — but
+gave its eight segments under numbers of its own; none of ⟦1909⟧–⟦1916⟧
+got an analysis, the status said „✓“, and the PDFs were set from the
+document.  A run whose parts all answered but left segments of the
+Section without analysis does not end with ✓: the status names the
+segments, the document keeps what landed, there is no PDF of the
+commentary, and the commentary stays to do."
+  (bcat-commentary-test--with-msa
+    (let ((bcat-commentary-chunk-segments 4)
+          (bcat-status--entries (make-hash-table :test 'equal))
+          (bcat-status-show nil))
+      (when (get-buffer bcat-status-buffer-name) (kill-buffer bcat-status-buffer-name))
+      (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers-in-parts
+        (bcat-sentence-test--fetch-n src 36)
+        (let* ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+               (text (bcat-sentence-test--text-of doc))
+               (status (with-current-buffer bcat-status-buffer-name (buffer-string)))
+               (line (and (string-match "^  Sthiramati zu MSA IX.16.*$" status) (match-string 0 status))))
+          ;; what landed stands, the commentary stays to do
+          (should (string-match-p "^⟦627⟧ \\*Translation:\\* „Just as …" text))
+          (should (string-match-p "^⟦635⟧ \\*Translation:\\* in the same way …" text))
+          (should (string-match-p "^\\*Grammar:\\* Third\\.$" text))
+          (should-not (string-match-p "^⟦629⟧ " text))
+          (should (eq 'open (bcat-commentary-state "Section IX.16" csrc)))
+          ;; … and the run says so
+          (should line)
+          (should (string-match-p (regexp-quote "4 Segmente ohne Analyse (629–632) — erneut C-c u G") line))
+          (should-not (string-match-p "✓" line))
+          (should-not (member doc done))))
+      (kill-buffer bcat-status-buffer-name))))
+
 (ert-deftest bcat-commentary-fetch-no-answer-releases ()
   "11.11. (MSA IX.62, C-u C-c u G ohne Netz): the commentary request
 ended without an answer, its run stayed registered — the next C-c u G

@@ -1650,14 +1650,34 @@ analysed is left alone."
             (bcat-sentence--save-visit file)
             (bcat-sentence--write file (buffer-string))))))))
 
+(defun bcat-commentary--open-segments (run)
+  "The segments of RUN's Section that its document has no translation
+for, now that the answers are written — their numbers in the order of
+the text (`bcat-sentence--segments-without-translation', what
+`bcat-commentary-state' counts as `open')."
+  (bcat-sentence--segments-without-translation
+   (plist-get run :doc)
+   (cl-loop for chunk in (plist-get run :chunk-list)
+            append (cl-loop for s in chunk append (mapcar #'car (plist-get s :segs))))))
+
 (defun bcat-commentary--finish (run)
-  "All parts of RUN landed: status; when none failed, the verse files
-get their links and the document goes to the reMarkable (C-c u H)."
-  (let ((failed (plist-get run :failed)))
-    (if failed
+  "All parts of RUN landed: status; when none failed and every segment
+has its analysis, the verse files get their links and the document goes
+to the reMarkable (C-c u H).  6.12. (MSA IX.64/65, Sthiramati 812–814):
+a part answered, readable, but with its segments under numbers of its
+own — ⟦1909⟧–⟦1916⟧ stayed without analysis, the status said „✓“ and
+the PDFs were set.  Segments left open end the run like a part without
+answer: said by number, no PDF, the next C-c u G asks again."
+  (let* ((failed (plist-get run :failed))
+         (open (and (not failed) (bcat-commentary--open-segments run))))
+    (if (or failed open)
         (progn
-          (bcat-commentary--status run (format "%d von %d Teil(en) ohne Antwort oder nicht lesbar — erneut C-c u G"
-                                               (length failed) (plist-get run :chunks)))
+          (bcat-commentary--status
+           run (if failed
+                   (format "%d von %d Teil(en) ohne Antwort oder nicht lesbar — erneut C-c u G"
+                           (length failed) (plist-get run :chunks))
+                 (format "%d Segment%s ohne Analyse (%s) — erneut C-c u G"
+                         (length open) (if (cdr open) "e" "") (bcat-analysis--num-ranges open))))
           ;; 11.11.: the verse no longer waits for this commentary (its
           ;; PDF comes with the commentary of the next C-c u G).
           (when (fboundp 'bcat-dossier-landed)
