@@ -141,5 +141,68 @@ none for a syllable that does not stand as a verb."
                    (bcat-verbs-context-lines '("chos bstan /"))))
     (should-not (bcat-verbs-context-lines nil))))
 
+(ert-deftest bcat-verbs-check-claims-corrects-the-verb-in-a-text ()
+  "6.12., MSA IX.65 neu abgerufen: the notes said „/bstan/ (pf. of /'chad
+pa/)“ and „/bsten te/ (perfect of /rten/)“ — what the word tables are
+set right for (`bcat-verbs-check-function') stood wrong in the running
+text.  Where a text says of which verb a form is — in a parenthesis
+after the form, or „is the perfect of“ — and the form is of one verb
+only, that verb is named: with its nominaliser where the text cites the
+verb with one, the words before the verb as they are, the rest of the
+text word for word."
+  (bcat-verbs-test--with-table
+    (let ((r (bcat-verbs-check-claims
+              "the Tibetan verse (507) uses /bstan/ (pf. of /'chad pa/ / 'to show'). The choice")))
+      (should (equal "the Tibetan verse (507) uses /bstan/ (pf. of /ston pa/ / 'to show'). The choice"
+                     (plist-get r :text)))
+      (should (equal '("bstan: „pf. of /'chad pa/“ → „pf. of /ston pa/“ (bstan: Perfekt/Futur von ston pa)")
+                     (plist-get r :findings))))
+    (should (equal "uses /bsten te/ (perfect of /sten/, 'is based/established') rather than"
+                   (plist-get (bcat-verbs-check-claims
+                               "uses /bsten te/ (perfect of /rten/, 'is based/established') rather than")
+                              :text)))
+    (should (equal "/bsten te/ is the perfect of /sten pa/ 'to rely on'; /bstan/ is the passive perfect of /ston/."
+                   (plist-get (bcat-verbs-check-claims
+                               "/bsten te/ is the perfect of /rten pa/ 'to rely on'; /bstan/ is the passive perfect of /ston/.")
+                              :text)))
+    (should (equal "/yang dag par bstan pa/ (Perfekt von /yang dag par ston pa/)"
+                   (plist-get (bcat-verbs-check-claims
+                               "/yang dag par bstan pa/ (Perfekt von /yang dag par rten pa/)")
+                              :text)))))
+
+(ert-deftest bcat-verbs-check-claims-corrects-the-stem-in-a-text ()
+  "The stem a text names is set like the label of a word table — where
+the form is under no verb in that stem —, written as the text writes
+stems: the label for a label, the word for a word."
+  (bcat-verbs-test--with-table
+    (let ((r (bcat-verbs-check-claims "/bsdu ba/ (pf. of /sdud pa/) and /ston pa/ (perfect of /ston pa/)")))
+      (should (equal "/bsdu ba/ (fut. of /sdud pa/) and /ston pa/ (present of /ston pa/)"
+                     (plist-get r :text)))
+      (should (equal '("bsdu ba: „pf. of /sdud pa/“ → „fut. of /sdud pa/“ (bsdu: Futur von sdud pa)"
+                       "ston pa: „perfect of /ston pa/“ → „present of /ston pa/“ (ston: Präsens/Imperativ von ston pa)")
+                     (plist-get r :findings))))
+    (should (equal "/bstan pa/ (Perfekt/Futur von /ston pa/)"
+                   (plist-get (bcat-verbs-check-claims "/bstan pa/ (Präsens von /ston pa/)") :text)))))
+
+(ert-deftest bcat-verbs-check-claims-leaves-what-the-table-allows ()
+  "Nothing is said where the table has nothing against the text: the
+verb and the stem are right, the form is not in the table (a Sanskrit
+form, a noun), the form is of two verbs and the text names one of them,
+the text names no verb for a form — and without a table."
+  (bcat-verbs-test--with-table
+    (dolist (text '("/bstan/ (pf. of /ston pa/ 'to show')"
+                    "/bsten te/ is the perfect of /sten pa/"
+                    "/veda/ (perfect of /vid/)"
+                    "/chos/ (present of /ston pa/)"
+                    "/myong ba/ (pf. of /myong ba/)"
+                    "/rig par bya'o/ ('should be known', deontic future of byed pa)"
+                    "the Tibetan /bstan/ renders /nidarśitaḥ/"
+                    ""))
+      (should-not (bcat-verbs-check-claims text)))
+    (should-not (bcat-verbs-check-claims nil)))
+  (let ((bcat-verbs--index nil))
+    (bcat-verbs-load nil)
+    (should-not (bcat-verbs-check-claims "/bstan/ (pf. of /'chad pa/)"))))
+
 (provide 'bcat-verbs-test)
 ;;; bcat-verbs-test.el ends here

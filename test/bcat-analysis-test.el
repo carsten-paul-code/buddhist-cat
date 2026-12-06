@@ -1088,6 +1088,33 @@ after the fetch, word and reason — nothing is changed in silence."
     (bcat-verbs-load nil)
     (should-not (bcat-analysis-wording-findings parsed))))
 
+(ert-deftest bcat-analysis-texts-check-verb-claims ()
+  "6.12. (MSA IX.65 neu abgerufen): the note on the difference said
+„/bstan/ (pf. of /'chad pa/)“ — the error the word tables are guarded
+against, in the running text.  On the way to print the verb a text names
+for a Tibetan form is set by the table of verb stems
+\(`bcat-verbs-check-claims'), a fetch and C-c u L alike; the user's own
+sections stay as they are, and what a fetch says names what was set —
+not what the answer quotes from others.  Without a table nothing
+changes."
+  (let ((bcat-verbs--index nil)
+        (context '((difference . "the verse (507) uses /bstan/ (pf. of /'chad pa/ / 'to show').")
+                   (my-notes . "/bstan/ (pf. of /'chad pa/) — meine Frage")))
+        (parsed '((substantive_difference . "the verse (507) uses /bstan/ (pf. of /'chad pa/ / 'to show').")
+                  (references . (((name . "X") (text . "/bsdu ba/ (pf. of /sdud pa/)")))))))
+    (bcat-verbs-load nil)
+    (should (eq context (bcat-analysis-context-for-print context)))
+    (should-not (bcat-analysis-wording-findings parsed))
+    (bcat-verbs-load bcat-analysis-test--verb-rows)
+    (let ((print (bcat-analysis-context-for-print context)))
+      (should (equal "the verse (507) uses /bstan/ (pf. of /ston pa/ / 'to show')."
+                     (cdr (assq 'difference print))))
+      (should (equal "/bstan/ (pf. of /'chad pa/) — meine Frage" (cdr (assq 'my-notes print))))
+      (should (eq print (bcat-analysis-context-for-print print))))
+    (should (equal '("Verbstamm nach Hills Tabelle gesetzt: bstan: „pf. of /'chad pa/“ → „pf. of /ston pa/“ (bstan: Perfekt/Futur von ston pa)")
+                   (bcat-analysis-wording-findings parsed)))
+    (bcat-verbs-load nil)))
+
 (ert-deftest bcat-analysis-requests-carry-verb-stems ()
   "5.12.: every Tibetan request lists the stems of the verbs of its text
 from the table of verb stems — the Tibetan analysis, the Tibetan request

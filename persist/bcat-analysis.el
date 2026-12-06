@@ -968,13 +968,26 @@ stays.  TEXT itself when it names none."
 to change: the user's sections, sections of someone's own, and „Worum es
 geht“ (it may be a hand's, and its stamp is that of its wording).")
 
+(defun bcat-analysis-with-verb-claims (text)
+  "TEXT with the verb and the stem it names for a Tibetan form set by the
+table of verb stems (`bcat-verbs-check-claims'; 6.12., MSA IX.65:
+„/bstan/ (pf. of /'chad pa/)“ in a note) — TEXT itself when the table
+has nothing against it, or nothing to set."
+  (or (and (fboundp 'bcat-verbs-check-claims)
+           (plist-get (bcat-verbs-check-claims text) :text))
+      text))
+
 (defun bcat-analysis-context-for-print (context)
   "CONTEXT, the fields of a sentence file, as they go to print: no field
 of the JSON named in what the analysis wrote
-\(`bcat-analysis-without-field-names') — on the way to every file, a
-fetch and C-c u L alike; the user's own text as it is
+\(`bcat-analysis-without-field-names'), and the verb it names for a
+Tibetan form that of the table of verb stems
+\(`bcat-analysis-with-verb-claims') — on the way to every file, a fetch
+and C-c u L alike; the user's own text as it is
 \(`bcat-analysis--own-keys')."
-  (bcat-analysis--map-strings #'bcat-analysis-without-field-names context bcat-analysis--own-keys))
+  (bcat-analysis--map-strings
+   (lambda (text) (bcat-analysis-with-verb-claims (bcat-analysis-without-field-names text)))
+   context bcat-analysis--own-keys))
 
 (defun bcat-analysis--tidy (object)
   "OBJECT, a decoded answer, as its texts go to print: the quotations
@@ -1108,10 +1121,13 @@ was DharmaMitra's with the key terms set in parentheses."
 
 (defun bcat-analysis-verb-findings (parsed)
   "What the table of verb stems has against the functions of the Tibetan
-words of the answer PARSED (`bcat-verbs-check-function'): its findings,
-each once, in the order of the words.  The tables are built with the
-function set right (`bcat-analysis--checked-function'); this is what a
-fetch says about it."
+words of the answer PARSED (`bcat-verbs-check-function') and against
+what its texts say of which verb a form is (`bcat-verbs-check-claims';
+not what it quotes from others, `bcat-analysis--quoted-keys'): its
+findings, each once — the words first, then the texts.  The tables are
+built with the function set right (`bcat-analysis--checked-function'),
+the texts go to print set right (`bcat-analysis-context-for-print');
+this is what a fetch says about it."
   (let ((found '()))
     (when (fboundp 'bcat-verbs-check-function)
       (cl-labels ((walk (value)
@@ -1127,6 +1143,13 @@ fetch says about it."
                               (walk (car tail))
                               (setq tail (cdr tail)))))))))
         (walk parsed)))
+    (when (fboundp 'bcat-verbs-check-claims)
+      (bcat-analysis--map-strings
+       (lambda (text)
+         (dolist (finding (plist-get (bcat-verbs-check-claims text) :findings))
+           (unless (member finding found) (push finding found)))
+         text)
+       parsed bcat-analysis--quoted-keys))
     (nreverse found)))
 
 (defun bcat-analysis-wording-findings (&rest answers)
@@ -3791,6 +3814,7 @@ yā sā, yat-vakṣyati) change too few letters to show."
 
 (declare-function bcat-sandhi-line "bcat-sandhi" (samhita padapatha &optional lang))
 (declare-function bcat-verbs-check-function "bcat-verbs" (word function &optional lang))
+(declare-function bcat-verbs-check-claims "bcat-verbs" (text))
 (declare-function bcat-verbs-context-lines "bcat-verbs" (wylies &optional limit))
 (declare-function bcat-sandhi-unverified "bcat-sandhi" (samhita padapatha))
 

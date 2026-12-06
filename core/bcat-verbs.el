@@ -34,12 +34,13 @@
   "The source of the Steinert database that is Hill's lexicon.")
 
 (defconst bcat-verbs--tenses
-  '(("Present" pres "pres." "Präsens")
-    ("Past" pf "pf." "Perfekt")
-    ("Future" fut "fut." "Futur")
-    ("Imperative" imp "imp." "Imperativ"))
+  '(("Present" pres "pres." "Präsens" "present")
+    ("Past" pf "pf." "Perfekt" "perfect")
+    ("Future" fut "fut." "Futur" "future")
+    ("Imperative" imp "imp." "Imperativ" "imperative"))
   "The stems of a verb: the word of the lexicon's line, the symbol, the
-label of the word tables, the German name — in the order of a paradigm.")
+label of the word tables, the German name, the English word of a running
+text — in the order of a paradigm.")
 
 (defconst bcat-verbs--label-tenses
   '(("pf" . pf) ("perf" . pf) ("pres" . pres) ("prs" . pres) ("fut" . fut)
@@ -193,7 +194,8 @@ Präsens/Imperativ von ston pa“, the verbs joined by „oder“."
 noun“), against the table.  nil when the table has nothing against it;
 else a plist: :function, the function set right (nil when it cannot be
 said in the label), and :finding, what was found, in German for the
-status of a fetch.
+status of a fetch — and what was set: :lemma, the verb cited instead,
+:tenses, the stems the label names instead.
 
 The stem: where the form is under no verb in the stem the label names,
 the label becomes the stems it is („V pres.“, „V pf./fut.“ — the
@@ -213,7 +215,9 @@ of, and the form is of one verb only, that verb is cited."
                              when (cl-some (lambda (e) (memq symbol (plist-get e :tenses))) entries)
                              collect symbol))
                (new function)
-               (findings '()))
+               (findings '())
+               (verb nil)
+               (stems nil))
           ;; the verb first: its span lies behind the label's
           (let ((claim (bcat-verbs--claimed-lemma function)))
             (when (and claim
@@ -228,6 +232,7 @@ of, and the form is of one verb only, that verb is cited."
                                   (substring old 1 -1) (bcat-verbs--described stem entries))
                           findings)
                   (let ((right (format "(%s)" (bcat-verbs--dictionary-form (car lemmas)))))
+                    (setq verb (car lemmas))
                     (setq new (concat (substring new 0 (nth 0 claim)) right
                                       (substring new (nth 1 claim))))
                     (push (format "%s: „%s“ → „%s“ (%s)" word old right
@@ -240,10 +245,94 @@ of, and the form is of one verb only, that verb is cited."
                             (substring function from to) label
                             (bcat-verbs--described stem entries))
                     findings)
+              (setq stems shown)
               (setq new (concat (substring new 0 from) label (substring new to)))))
           (when findings
             (list :function (and (not (equal new function)) new)
-                  :finding (string-join findings "; "))))))))
+                  :finding (string-join findings "; ")
+                  :lemma verb :tenses stems)))))))
+
+(defconst bcat-verbs--claim-words
+  '(("pf." pf 2) ("perf." pf 2) ("pres." pres 2) ("fut." fut 2) ("imp." imp 2)
+    ("perfect" pf 4) ("past" pf 4) ("present" pres 4) ("future" fut 4) ("imperative" imp 4)
+    ("Perfekt" pf 3) ("Präsens" pres 3) ("Futur" fut 3) ("Imperativ" imp 3))
+  "What a running text writes for a stem where it says of which verb a
+form is: the word, the stem, and the field of `bcat-verbs--tenses' that
+writes a stem the same way (the label, the English word, the German
+name).")
+
+(defconst bcat-verbs--claim-regexp
+  (concat "/\\([a-z' ]+\\)/"
+          "\\(?: (\\| \\(?:is\\|ist\\) \\(?:\\(?:the\\|a\\|das\\|ein\\) \\)?\\(?:[[:alpha:]]+ \\)?\\)"
+          "\\(" (regexp-opt (mapcar #'car bcat-verbs--claim-words)) "\\)"
+          "\\(?: stem\\)? \\(?:of\\|von\\) /\\([a-z' ]+\\)/")
+  "Where a running text says of which verb a Tibetan form is: the form
+in its strokes (group 1), then — in a parenthesis, or after „is (the)“ —
+the stem's word (group 2) and „of“ with the verb in its strokes (group
+3): „/bstan/ (pf. of /ston pa/“, „/bstan/ is the passive perfect of
+/ston/“.  Narrow on purpose: a verb named without strokes or further
+from its form is not looked at.")
+
+(defun bcat-verbs--with-verb (cited stem lemma)
+  "CITED, a verb as a text cites it („rab tu \\='chad pa“, „rten“), with
+LEMMA for its verb STEM: the words before the verb stay, and it has its
+nominaliser where CITED has one.  nil when CITED is not „[words] STEM
+[pa/ba]“."
+  (let* ((syllables (split-string cited " " t))
+         (nominal (and (cdr syllables) (member (car (last syllables)) '("pa" "ba")) t))
+         (before (butlast syllables (if nominal 2 1))))
+    (when (equal stem (car (last syllables (if nominal 2 1))))
+      (string-join (append before (list (if nominal (bcat-verbs--dictionary-form lemma) lemma)))
+                   " "))))
+
+(defun bcat-verbs-check-claims (text)
+  "Check what TEXT, a running text of an analysis, says of which verb a
+Tibetan form is (`bcat-verbs--claim-regexp') against the table — the
+judgement is that of the word tables (`bcat-verbs-check-function').  nil
+when the table has nothing against TEXT; else a plist: :text, TEXT with
+verb and stem set right (nil when nothing could be set), and :findings,
+what was found, a line each in German for the status of a fetch.
+
+6.12., MSA IX.65: „/bstan/ (pf. of /'chad pa/)“ and „/bsten te/ (perfect
+of /rten/)“ in the notes.  The stem is written as the text writes stems
+\(„pf.“, „perfect“, „Perfekt“); the rest stays word for word."
+  (when (and (stringp text) (string-search "/" text))
+    (let ((case-fold-search nil) (pos 0) (from 0) (out '()) (findings '()) (changed nil))
+      (while (string-match bcat-verbs--claim-regexp text pos)
+        ;; everything of the match first: the checks below match on their own
+        (let* ((end (match-end 0))
+               (word (match-string 1 text))
+               (tb (match-beginning 2)) (te (match-end 2))
+               (lb (match-beginning 3)) (le (match-end 3))
+               (style (cdr (assoc (match-string 2 text) bcat-verbs--claim-words)))
+               (cited (match-string 3 text))
+               (claimed (bcat-verbs-word-stem cited))
+               (result (and claimed
+                            (bcat-verbs-check-function
+                             word (format "V %s (%s)" (bcat-verbs--tense (car style) 2)
+                                          (bcat-verbs--dictionary-form claimed))))))
+          (setq pos end)
+          (when result
+            (let* ((tenses (plist-get result :tenses))
+                   (verb (and (plist-get result :lemma)
+                              (bcat-verbs--with-verb cited claimed (plist-get result :lemma))))
+                   (stem-word (if tenses
+                                  (mapconcat (lambda (s) (bcat-verbs--tense s (cadr style))) tenses "/")
+                                (substring text tb te))))
+              (if (not (or tenses verb))
+                  (push (plist-get result :finding) findings)
+                (let ((new (concat stem-word (substring text te lb) (or verb cited)))
+                      (stem (bcat-verbs-word-stem word)))
+                  (push (format "%s: „%s/“ → „%s/“ (%s)" word (substring text tb le) new
+                                (bcat-verbs--described stem (bcat-verbs-forms stem)))
+                        findings)
+                  (push (substring text from tb) out)
+                  (push new out)
+                  (setq from le changed t)))))))
+      (when findings
+        (list :text (and changed
+                         (apply #'concat (nreverse (cons (substring text from) out))))
+              :findings (nreverse (delete-dups findings)))))))
 
 (defun bcat-verbs--plain-forms (forms)
   "FORMS as a classical text writes them: without the da drag (bstand
