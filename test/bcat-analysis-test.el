@@ -1226,6 +1226,36 @@ the text is described only as far as the request shows it."
     (should (string-match-p "check it against everything the request gives" prompt))
     (should (string-match-p "only as far as the request shows it" prompt))))
 
+(ert-deftest bcat-analysis-prompts-translate-the-text-as-transmitted ()
+  "Carsten 6.12.2026 (MSA IX.64/65, entscheidungen-IX.64-65.org): „wir
+sollten als Regel den Text erstmal immer wörtlich nehmen“ — „Die
+Übersetzung gibt den überlieferten Text wieder …, mit Zeichen an der
+Stelle; Verdacht, Konjektur und Übersetzung unter der Konjektur stehen
+in der Note.“  The analysis had translated /mahāmāyo/ as „a great means“
+after the /mahopāyo/ in brackets, /bsten te/ as „is shown“ after
+/bstan/, and read a sentence of Sthiramati with a gap as if it were
+whole.  Every analysis — a commentary's too — is told: the translation
+renders the text as transmitted, † at the place, and the note of the
+segment has the suspicion, the conjecture and the translation under it;
+the proposed translation decides such a point for the transmitted text."
+  (require 'bcat-commentary)
+  (should (string-match-p "Translate the text as it is transmitted" (bcat-analysis--print-rules)))
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)
+                        (bcat-commentary-system-prompt "en")))
+    (should (string-match-p "Translate the text as it is transmitted" prompt))
+    (should (string-match-p "Set † directly after the word" prompt))
+    (should (string-match-p "begin the note of that segment with †" prompt))
+    (should (string-match-p "the translation under that reading" prompt))
+    (should (string-match-p "nothing is supplied to fill a gap" prompt)))
+  ;; the proposal of the comparison follows the transmitted text too
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)))
+    (should (string-match-p "a point about the wording of the text is decided for the text as transmitted"
+                            prompt))))
+
 (ert-deftest bcat-analysis-prompts-ask-for-each-point-once ()
   "5.12. (Prüfung MSA IX.64/65, Ursache 10): the question mahāmāya or
 mahopāya stood about seven times in the philology part of one verse,
