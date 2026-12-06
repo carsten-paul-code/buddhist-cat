@@ -786,6 +786,64 @@ request; a second run changes nothing."
           (should (equal doc (bcat-relayout-file doc)))
           (should (equal text (bcat-sentence-test--text-of doc))))))))
 
+(ert-deftest bcat-commentary-relayout-reads-the-lemmata-again ()
+  "6.12. (Prüfung MSA IX.64, ⟦1886⟧): C-c u L on a commentary document
+finds the reading a lemma line states again in the segment and the pāda
+it names (`bcat-commentary-reread') — a document written before 6.12.
+says „D4034 reads /po/ for /no/“ of a pāda quoted without its
+sentence-final particle.  No request; the reading the sources bear out
+stays; a second run changes nothing."
+  (bcat-commentary-test--with-msa
+    (bcat-commentary-test--with-siglum csrc "D4034")
+    (let ((doc (bcat-sentence-ensure-file 259 csrc))
+          (fired nil))
+      (let ((text (bcat-sentence-test--text-of doc)))
+        (should (string-match-p (regexp-quote "[Tib. 139]] — verbatim") text))
+        (should (string-match-p (regexp-quote "[Tib. 140]] — D4034 reads /bzhin/ for /ba/") text))
+        ;; what the tool wrote of such a line before: pāda 139 is quoted word for word
+        (let ((coding-system-for-write 'utf-8-unix))
+          (with-temp-file doc
+            (insert (replace-regexp-in-string (regexp-quote "[Tib. 139]] — verbatim")
+                                              "[Tib. 139]] — D4034 reads /po/ for /no/" text t t)))))
+      (cl-letf (((symbol-function 'tibetan-discussion--submit) (lambda (&rest _) (setq fired t))))
+        (should (equal doc (bcat-relayout-file doc)))
+        (let ((text (bcat-sentence-test--text-of doc)))
+          (should-not fired)
+          (should (string-match-p (regexp-quote "[Tib. 139]] — verbatim") text))
+          (should-not (string-match-p "reads /po/ for /no/" text))
+          (should (string-match-p (regexp-quote "[Tib. 140]] — D4034 reads /bzhin/ for /ba/") text))
+          (should (equal doc (bcat-relayout-file doc)))
+          (should (equal text (bcat-sentence-test--text-of doc))))))))
+
+(ert-deftest bcat-commentary-reread ()
+  "The readings of a document's *Lemma:* lines as they are found today:
+only a line that states a reading is asked about, with its segment and
+the pāda it names; what is found stands in the reader's name, „verbatim“
+without a reading; a line the sources no longer bear out as the pāda's
+wording stays.  The text itself when nothing changes."
+  (let* ((old (concat "*** Segment 627\n*Lemma:* verse, [[file:a.org::Segment 139][Tib. 139]] — verbatim\n\n"
+                      "*** Segment 628\n*Lemma:* verse, [[file:a.org::Segment 140][Tib. 140]] (Skt. [[file:b.org::Segment 92][92]])"
+                      " — D4034 reads /po/ for /no/\n\n"
+                      "*** Segment 629\n*Lemma:* verse, Tib. 141 — not verbatim\n\n"
+                      "*** Segment 630\n*Lemma:* following verse (MSA IX.17), Tib. 143 — D4034 reads /ni/ for /kyang/; adds /dang/\n\n"
+                      "*** Segment 631\n*Lemma:* verse, Tib. 142 — D4034 omits /yi/\n\n"
+                      "*Note:* D4034 reads /po/ for /no/\n"))
+         (asked '())
+         (of (lambda (seg pada)
+               (push (list seg pada) asked)
+               (pcase seg (628 '(t)) (630 '(t ("ni" . "kyang"))) (_ nil))))
+         (new (bcat-commentary-reread old of '("D4034" . t))))
+    (should (equal '((628 140) (630 143) (631 142)) (reverse asked)))
+    (should (equal (concat "*** Segment 627\n*Lemma:* verse, [[file:a.org::Segment 139][Tib. 139]] — verbatim\n\n"
+                           "*** Segment 628\n*Lemma:* verse, [[file:a.org::Segment 140][Tib. 140]] (Skt. [[file:b.org::Segment 92][92]])"
+                           " — verbatim\n\n"
+                           "*** Segment 629\n*Lemma:* verse, Tib. 141 — not verbatim\n\n"
+                           "*** Segment 630\n*Lemma:* following verse (MSA IX.17), Tib. 143 — D4034 reads /ni/ for /kyang/\n\n"
+                           "*** Segment 631\n*Lemma:* verse, Tib. 142 — D4034 omits /yi/\n\n"
+                           "*Note:* D4034 reads /po/ for /no/\n")
+                   new))
+    (should (eq new (bcat-commentary-reread new (lambda (seg _) (pcase seg (630 '(t ("ni" . "kyang"))))) '("D4034" . t))))))
+
 (ert-deftest bcat-commentary-relayout-checks-verb-stems ()
   "5.12. (Prüfung MSA IX.64/65: „V pf.“ at ston pa in the Sthiramati
 document): C-c u L on a document written before sets the label of a

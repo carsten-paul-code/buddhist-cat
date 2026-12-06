@@ -245,6 +245,43 @@ name.  TEXT itself when nothing changes.  C-c u L."
       (push (substring text start) out)
       (apply #'concat (nreverse out)))))
 
+(defun bcat-commentary-reread (text reading-of reader)
+  "TEXT of a commentary document with the readings its *Lemma:* lines
+state as they are found today.  A line that says who reads, adds or
+omits what is given what READING-OF finds — a function of the line's
+segment and the pāda it names (`bcat-commentary--rereader'): (t .
+READINGS), as text in READER's name (`bcat-commentary-reading-text',
+„verbatim“ without a reading).  A line without a reading (verbatim, a
+free quotation) is not asked about; a line READING-OF answers with nil
+— the segment does not give that pāda's wording — stays.  TEXT itself
+when nothing changes.  6.12. (Prüfung MSA IX.64, ⟦1886⟧): a document
+written before says „D4034 reads /po/ for /no/“ of a pāda quoted without
+its sentence-final particle (`bcat-commentary--citation-form-p'), and
+a fetch was the only way to a line found anew.  C-c u L."
+  (let ((case-fold-search nil) (pos 0) (from 0) (out '()) (changed nil))
+    (while (string-match "^\\*\\*\\* Segment \\([0-9]+\\)\\(?:[ \t][^\n]*\\)?$" text pos)
+      (let* ((seg (string-to-number (match-string 1 text)))
+             (start (match-end 0))
+             (end (if (string-match "^\\*\\{1,3\\} " text start) (match-beginning 0) (length text))))
+        (when (and (string-match "^\\*Lemma:\\* [^\n]*?Tib\\. \\([0-9]+\\)[^\n]* — \\([^\n]*\\)$"
+                                 text start)
+                   (< (match-beginning 0) end))
+          (let* ((pada (string-to-number (match-string 1 text)))
+                 (beg (match-beginning 2)) (tail-end (match-end 2))
+                 (tail (match-string 2 text))
+                 (found (and (string-match-p "\\(?:\\`\\| \\)\\(?:reads\\|adds\\|omits\\) /" tail)
+                             (funcall reading-of seg pada)))
+                 (new (if found (bcat-commentary-reading-text (cdr found) reader) tail)))
+            (unless (equal new tail)
+              (push (substring text from beg) out)
+              (push new out)
+              (setq from tail-end changed t))))
+        (setq pos end)))
+    (if (not changed)
+        text
+      (push (substring text from) out)
+      (apply #'concat (nreverse out)))))
+
 ;; ----------------------------------------------------------------------------
 ;; Sources, Sections, files
 ;; ----------------------------------------------------------------------------
@@ -435,6 +472,13 @@ text commented on is the lead's)."
                                      (not (plist-get s :verse))))
                     (bcat-sentence--sentences commentary-source)))
 
+(defun bcat-commentary--segment-wylies (section commentary-source)
+  "The segments of the commentary in SECTION of COMMENTARY-SOURCE, in
+order: ((NUM . WYLIE) …)."
+  (cl-loop for s in (bcat-commentary--sentences section commentary-source)
+           append (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
+                          (plist-get s :segs))))
+
 (defun bcat-commentary-file (section commentary-source)
   "The commentary document of SECTION: analysis/comm-IX.16-savbh.org
 beside COMMENTARY-SOURCE."
@@ -479,9 +523,7 @@ of LEAD."
   (let* ((lead (bcat-commentary-lead commentary-source))
          (verses (bcat-commentary--verses section lead commentary-source)))
     (bcat-commentary-lemmata
-     (cl-loop for s in (bcat-commentary--sentences section commentary-source)
-              append (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
-                             (plist-get s :segs)))
+     (bcat-commentary--segment-wylies section commentary-source)
      (bcat-commentary--padas verses lead)
      (bcat-commentary--tibetan-bhasya verses lead)
      (bcat-commentary--padas
@@ -845,6 +887,39 @@ changes."
 takes, whatever order the file still has."
   (bcat-commentary-legacy-text (bcat-sentence--text doc)))
 
+(defun bcat-commentary--doc-section (doc commentary-source)
+  "The Section of COMMENTARY-SOURCE whose commentary document DOC is
+\(`bcat-commentary-file'), or nil."
+  (let ((true (file-truename doc)))
+    (cl-find-if (lambda (label)
+                  (equal true (file-truename (bcat-commentary-file label commentary-source))))
+                (bcat-commentary--section-labels commentary-source))))
+
+(defun bcat-commentary--rereader (doc commentary-source)
+  "A function of a segment and a pāda for `bcat-commentary-reread' on
+the commentary document DOC of COMMENTARY-SOURCE: (t . READINGS) when
+the segment gives that pāda's wording today (`bcat-commentary-lemma') —
+a pāda of the verses DOC's Section comments on or of the verse that
+follows —, else nil.  The sources are read at the first call: a
+document whose lemma lines state no reading costs nothing."
+  (let ((data 'unread))
+    (lambda (seg pada)
+      (when (eq data 'unread)
+        (setq data
+              (let* ((section (bcat-commentary--doc-section doc commentary-source))
+                     (lead (and section (bcat-commentary-lead commentary-source))))
+                (and lead
+                     (cons (bcat-commentary--segment-wylies section commentary-source)
+                           (append (bcat-commentary--padas
+                                    (bcat-commentary--verses section lead commentary-source) lead)
+                                   (bcat-commentary--padas
+                                    (bcat-commentary--following-verses section lead commentary-source)
+                                    lead)))))))
+      (let* ((wylie (cdr (assq seg (car data))))
+             (line (assq pada (cdr data)))
+             (hit (and wylie line (bcat-commentary-lemma wylie (list line)))))
+        (and hit (cons t (cdr hit)))))))
+
 (defun bcat-commentary-relayout-file (doc)
   "Set the commentary document DOC anew in its three parts, without a
 fetch (Carsten 22.11.: „Ohne neuen Abruf umsetzen“) — in place: what
@@ -858,7 +933,9 @@ nachmittags: with the glossed lines and tables its segments' words give
 dictionaries over a table of the answer's) and its lemma lines in the
 wording of today (`bcat-commentary-relabelled': the witness its source
 names reads, not the commentator).  5.12. abends: no field of the JSON
-named in the tool's part (`bcat-analysis-without-field-names').  A
+named in the tool's part (`bcat-analysis-without-field-names').  6.12.:
+the reading a lemma line states found again in its segment and pāda
+\(`bcat-commentary-reread').  A
 document that has the parts, its links and such lines is not written.
 Returns DOC."
   (bcat-sentence--save-visit doc)
@@ -866,7 +943,10 @@ Returns DOC."
          (source (tibetan-sentence--source-file-from-analysis doc))
          (new (bcat-commentary-reglossed (bcat-commentary-legacy-text text)))
          (new (if (and source (file-readable-p source))
-                  (bcat-commentary-relabelled new (bcat-commentary--reader source))
+                  (let ((reader (bcat-commentary--reader source)))
+                    ;; 6.12.: and the reading itself, found again
+                    (bcat-commentary-reread (bcat-commentary-relabelled new reader)
+                                            (bcat-commentary--rereader doc source) reader))
                 new))
          ;; 5.12. abends: no field of the JSON named in the tool's part
          (new (bcat-sentence--in-tool-sections new #'bcat-analysis-without-field-names))
@@ -1318,9 +1398,7 @@ too (5.12., `bcat-commentary--following-verses'): the request lists it."
          (padas (bcat-commentary--padas (bcat-commentary--verses section lead commentary-source) lead))
          (following (bcat-commentary--padas
                      (bcat-commentary--following-verses section lead commentary-source) lead))
-         (wylie (cl-loop for s in (bcat-commentary--sentences section commentary-source)
-                         append (mapcar (lambda (g) (cons (car g) (bcat-sentence--wylie (cdr g))))
-                                        (plist-get s :segs))))
+         (wylie (bcat-commentary--segment-wylies section commentary-source))
          (claude (delq nil (mapcar (lambda (c)
                                      (let ((pada (bcat-commentary--lemma-pada (alist-get 'lemma c) padas
                                                                               following)))
