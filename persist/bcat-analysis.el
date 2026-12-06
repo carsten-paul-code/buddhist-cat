@@ -998,6 +998,7 @@ the JSON named (`bcat-analysis-without-field-names')."
 
 (defconst bcat-analysis--print-rule-list
   '("- In print: every text field stands in the files of the class under a heading of its own, word for word as you write it. Never name a field of this JSON in a text (no „see substantive_difference“, no „see note“): say the point in a clause, or name the segment by its number („see 305“)."
+    "- Numbers: the num of a segment is the number in square brackets before the segment in the request ([1909] is 1909). These numbers run through the whole text — never count the segments yourself, from 1 or otherwise, also where the request gives only a stretch of a longer text. Wherever you point to a segment — in a note, in the grammar, in the overview (the segment of a place under reading) — point to it by this number."
     "- Write your final judgement only, and never correct yourself in the text: decide before you write, and do not state something and take it back in the same breath. Where two analyses stay possible, name both and say which you prefer and why."
     "- Your translation is your own, made from the original word by word. A machine translation among the reference translations is no source for it: never take over its sentences, and where your wording coincides with it through a whole segment, go through that segment against the original once more. The tool compares the two and reports the segments that are the machine's word for word."
     "- A difference that rests on a single syllable or letter of the transmitted text (bsten for bstan, po for no, a shad more or less) is first a question about the text, not about the meaning: say that the e-text or the edition may be at fault here, name the reading that would remove the difference, and what in the request speaks for either — the verse, the other language, the bhāṣya, the commentary's gloss. Only then, and marked as depending on it, what the difference would mean."
@@ -1007,7 +1008,8 @@ the JSON named (`bcat-analysis-without-field-names')."
   "The rules every analysis shares — what stands in print, and whose
 words its translation is —, one wording for the Tibetan, the Sanskrit,
 the Tibetan of a pair and the commentary, each a line of the prompts'
-rules.  5.12. (Prüfung der Handouts MSA IX.64/65).")
+rules.  5.12. (Prüfung der Handouts MSA IX.64/65).  6.12.: the numbers
+of the segments (Sthiramati 812–814 came back counted 1–8).")
 
 (defun bcat-analysis--print-rules ()
   "The lines of `bcat-analysis--print-rule-list' for a system prompt,

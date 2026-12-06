@@ -1239,6 +1239,22 @@ in one place and to name it elsewhere by its segment."
     (should (string-match-p "Argue each point once" prompt))
     (should (string-match-p "does not retell" prompt))))
 
+(ert-deftest bcat-analysis-prompts-ask-for-the-given-numbers ()
+  "6.12. (MSA IX.64/65, Sthiramati 812–814): the second part of a
+commentary in two parts gave its eight segments as 1–8 and pointed to
+„3“, „6“ and „Segment 7“ in its notes — they are 1909–1916, so none of
+them got its analysis.  Every analysis is told what the number of a
+segment is — the one in square brackets before it, never a count of its
+own — and to point to a segment by that number."
+  (require 'bcat-commentary)
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)
+                        (bcat-commentary-system-prompt "en")))
+    (should (string-match-p (regexp-quote "the number in square brackets before the segment") prompt))
+    (should (string-match-p "never count the segments yourself" prompt))
+    (should (string-match-p "point to it by this number" prompt))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G
