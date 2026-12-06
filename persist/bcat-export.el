@@ -52,6 +52,9 @@
 (declare-function bcat-dossier-files "bcat-dossier" (file))
 (declare-function bcat-commentary-bhasya-p "bcat-commentary" (commentary-source))
 (declare-function org-latex-export-to-pdf "ox-latex")
+(declare-function org-element-context "org-element" (&optional element))
+(declare-function org-element-type "org-element-ast" (node &optional anonymous))
+(declare-function org-element-property "org-element-ast" (property node &optional dflt force-undefer))
 (declare-function org-end-of-subtree "org" (&optional invisible-ok to-heading element))
 (declare-function org-export-derived-backend-p "ox" (backend &rest backends))
 (defvar org-latex-compiler)
@@ -66,6 +69,7 @@
 (defvar org-export-filter-code-functions)
 (defvar org-export-filter-paragraph-functions)
 (defvar org-export-before-processing-functions)
+(defvar org-export-filter-final-output-functions)
 (defvar org-export-headline-levels)
 (defvar org-latex-prefer-user-labels)
 (defvar tibetan-cascade-subtree-confirm-threshold)
@@ -1106,6 +1110,76 @@ it would sit beside the table (ad89035).  For
       (goto-char (1- (match-end 0)))
       (insert "\n"))))
 
+(defconst bcat-export--emphasis-joiner (string #x200b)
+  "The zero-width space `bcat-export--emphasis-at-brackets' sets in the
+export copy — org reads it as a blank — and
+`bcat-export--emphasis-joiners-out' takes out of the LaTeX again.")
+
+(defconst bcat-export--emphasis-types '(italic bold underline strike-through code verbatim)
+  "The objects of org that begin and end with an emphasis marker.")
+
+(defun bcat-export--emphasis-at-brackets (&rest _)
+  "In the current (export) buffer: emphasis that touches a bracket or a
+typographic quotation mark is emphasis.  org takes a marker as the edge
+of emphasis only beside a blank and a few signs — „(“, „{“ and the
+straight quotation marks before it; „)“, „}“, „[“ and punctuation after
+it —, so „[object of /bsdus par/]“ printed its slashes, and the next
+„/“ of the line closed what the first had opened (6.12.2026, review of
+MSA IX.64/65: „thabs chen po/] · /thabs chen po“ in italics).  The step
+sets a zero-width space between such a sign and the marker and keeps it
+where org then finds emphasis that begins or ends at that very marker;
+elsewhere — the path of a link, a fraction, a shad before a bracket —
+it takes it back, and the text is as it was.
+`bcat-export--emphasis-joiners-out' takes the spaces out of the LaTeX.
+For `org-export-before-processing-functions' — the file stays as it is."
+  (require 'org-element)
+  (save-excursion
+    (let ((case-fold-search nil)
+          (set '()))                    ; (MARKER . opens) of each space set
+      ;; a marker right after an opening sign, one right before a closing
+      ;; sign: all of them first — „[/x/]“ is emphasis only with both
+      (goto-char (point-min))
+      (while (re-search-forward "[[⟦«‹„‚“‘]\\([*/_=~+]\\)[^ \t\n]" nil t)
+        (goto-char (match-beginning 1))
+        (insert bcat-export--emphasis-joiner)
+        (push (cons (copy-marker (1- (point))) t) set)
+        (forward-char 1))
+      (goto-char (point-min))
+      (while (re-search-forward "[^ \t\n]\\([*/_=~+]\\)[]⟧»›“”’]" nil t)
+        (goto-char (match-end 1))
+        (insert bcat-export--emphasis-joiner)
+        (push (cons (copy-marker (1- (point))) nil) set))
+      ;; … and back where org finds no emphasis at the marker; one taken
+      ;; back may leave another without its other end
+      (let ((again t))
+        (while again
+          (setq again nil)
+          (dolist (entry set)
+            (let ((at (marker-position (car entry))))
+              (when at
+                (let* ((marker (if (cdr entry) (1+ at) (1- at)))
+                       (object (progn (goto-char marker) (org-element-context)))
+                       (emphasis (memq (org-element-type object) bcat-export--emphasis-types)))
+                  (unless (and emphasis
+                               (= marker
+                                  (if (cdr entry)
+                                      (org-element-property :begin object)
+                                    (- (org-element-property :end object)
+                                       (or (org-element-property :post-blank object) 0)
+                                       1))))
+                    (goto-char at)
+                    (delete-char 1)
+                    (set-marker (car entry) nil)
+                    (setq again t))))))))
+      (dolist (entry set) (set-marker (car entry) nil)))))
+
+(defun bcat-export--emphasis-joiners-out (text &rest _)
+  "`org-export-filter-final-output-functions' entry: TEXT without the
+zero-width spaces of `bcat-export--emphasis-at-brackets' — they have
+done their work once org has read the copy, and no font has the
+character (LuaLaTeX would list it as missing)."
+  (replace-regexp-in-string bcat-export--emphasis-joiner "" text t t))
+
 (defun bcat-export--plain-zettel-links (&rest _)
   "In the current (export) buffer: every link to a zettel (denote:ID,
 5.11., the terms of the concept notes, bcat-zettel.el) as its text —
@@ -1687,8 +1761,13 @@ LuaLaTeX could not set land in `bcat-export--missing'."
                                            #'bcat-export--marks-apart
                                            #'bcat-export--table-runs
                                            #'bcat-export--auto-parts
-                                           #'bcat-export--parts-pages)
-                                     org-export-before-processing-functions)))
+                                           #'bcat-export--parts-pages
+                                           ;; last: no other step meets its spaces
+                                           #'bcat-export--emphasis-at-brackets)
+                                     org-export-before-processing-functions))
+                            (org-export-filter-final-output-functions
+                             (cons #'bcat-export--emphasis-joiners-out
+                                   org-export-filter-final-output-functions)))
                         (expand-file-name (org-latex-export-to-pdf) (file-name-directory file))))
                  (base (file-name-sans-extension pdf))
                  (log (concat base ".log")))

@@ -1274,7 +1274,10 @@ never overwritten (user-error) — a generated one is regenerated."
 (declare-function org-latex-export-to-pdf "ox-latex")
 (declare-function bcat-export-remove-tex "bcat-export" (pdf))
 (declare-function bcat-export--disclaimer "bcat-export" (&rest _))
+(declare-function bcat-export--emphasis-at-brackets "bcat-export" (&rest _))
+(declare-function bcat-export--emphasis-joiners-out "bcat-export" (text &rest _))
 (defvar org-export-before-processing-functions)
+(defvar org-export-filter-final-output-functions)
 
 (defun tibetan-handout-export-pdf (org-file)
   "Export ORG-FILE to PDF beside it and return the PDF path.
@@ -1292,9 +1295,17 @@ the export copy, ORG-FILE stays as it is."
                  '("%latex -interaction nonstopmode -output-directory %o %f"
                    "%latex -interaction nonstopmode -output-directory %o %f"))
                 (org-export-before-processing-functions
-                 (if (fboundp 'bcat-export--disclaimer)
-                     (cons #'bcat-export--disclaimer org-export-before-processing-functions)
-                   org-export-before-processing-functions)))
+                 (append (and (fboundp 'bcat-export--disclaimer)
+                              (list #'bcat-export--disclaimer))
+                         ;; emphasis that touches a bracket (6.12.)
+                         (and (fboundp 'bcat-export--emphasis-at-brackets)
+                              (list #'bcat-export--emphasis-at-brackets))
+                         org-export-before-processing-functions))
+                (org-export-filter-final-output-functions
+                 (if (fboundp 'bcat-export--emphasis-joiners-out)
+                     (cons #'bcat-export--emphasis-joiners-out
+                           org-export-filter-final-output-functions)
+                   org-export-filter-final-output-functions)))
             (let ((pdf (expand-file-name (org-latex-export-to-pdf)
                                          (file-name-directory org-file))))
               (if (fboundp 'bcat-export-remove-tex) (bcat-export-remove-tex pdf) pdf))))

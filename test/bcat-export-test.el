@@ -2565,5 +2565,81 @@ no bold shape of a script font as undefined."
       (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
       (delete-directory dir t))))
 
+(defun bcat-export-test--emphasis-latex (text)
+  "TEXT as LaTeX with the two steps every export of the tool takes for
+emphasis at brackets (`bcat-export--emphasis-at-brackets' before,
+`bcat-export--emphasis-joiners-out' after)."
+  (require 'ox-latex)
+  (let ((org-export-before-processing-functions (list #'bcat-export--emphasis-at-brackets))
+        (org-export-filter-final-output-functions (list #'bcat-export--emphasis-joiners-out)))
+    (org-export-string-as text 'latex t)))
+
+(ert-deftest bcat-export-italics-before-a-closing-bracket ()
+  "6.12.2026, review of MSA IX.64/65 („thabs chen po/] · /thabs chen po“
+in italics, the slashes printed): org takes „/“ before „]“ as no end of
+emphasis, and the next „/“ of the line closed what the first had opened.
+A *Structure:* line as the answers write it (sent-200-mdo, 4 such lines
+in the files of IX.64/65) comes out with each word in italics, the
+brackets upright, and nothing of the step in the LaTeX."
+  (let ((out (bcat-export-test--emphasis-latex
+              "/phung po thams cad/ [object of /bsdus par/] · /bsdus par/ [V pf.]\n")))
+    (should (string-match-p (regexp-quote "object of \\emph{bsdus par}] · \\emph{bsdus par} ") out))
+    (should (string-match-p (regexp-quote "\\emph{phung po thams cad} ") out))
+    (should-not (string-match-p "/" out))
+    (should-not (string-match-p (string #x200b) out))))
+
+(ert-deftest bcat-export-emphasis-inside-brackets-and-quotation-marks ()
+  "The same on both sides and for the other markers: emphasis right
+inside brackets or typographic quotation marks — „/sku gsum/“ as the
+German texts write it — is emphasis."
+  (let ((out (bcat-export-test--emphasis-latex
+              "[/thabs chen po/] and „/sku gsum/“ and “*bold*” and ⟦/x/⟧\n")))
+    ;; ox-latex writes „[“ as „{[}“
+    (should (string-match-p "\\(?:{\\[}\\|\\[\\)\\\\emph{thabs chen po}\\]" out))
+    (should (string-match-p (regexp-quote "„\\emph{sku gsum}“") out))
+    (should (string-match-p (regexp-quote "“\\textbf{bold}”") out))
+    (should (string-match-p (regexp-quote "\\emph{x}") out))
+    (should-not (string-match-p (string #x200b) out))))
+
+(ert-deftest bcat-export-emphasis-step-leaves-the-rest ()
+  "What is no emphasis stays as it is in the export copy: the path of a
+link that ends in a slash or begins with one, a fraction, a shad before
+a bracket — the step asks org itself whether emphasis begins or ends at
+the marker.  And the step sets what the first test needs."
+  (dolist (text '("See [[file:/tmp/a/][the folder]] and [[/tmp/b.org][b]].\n"
+                  "Two thirds [2/3] of it, [a/b] and (kyi/gyi].\n"
+                  "The line [sku gsum du yang shes par bya/] ends in a shad.\n"
+                  "| a/] | [/b |\n"))
+    (with-temp-buffer
+      (insert text)
+      (delay-mode-hooks (org-mode))
+      (bcat-export--emphasis-at-brackets 'latex)
+      (should (equal text (buffer-string)))))
+  (with-temp-buffer
+    (insert "[object of /bsdus par/] · /bsdus par/\n")
+    (delay-mode-hooks (org-mode))
+    (bcat-export--emphasis-at-brackets 'latex)
+    (should (equal (concat "[object of /bsdus par/" (string #x200b) "] · /bsdus par/\n")
+                   (buffer-string)))))
+
+(ert-deftest bcat-export-every-pdf-sets-emphasis-at-brackets ()
+  "Both ways to a PDF take the step (`bcat-export-pdf' — sentence files,
+condensed, Überblick, commentary documents, readings — and
+`tibetan-handout-export-pdf'); the file itself stays as it is."
+  (require 'tibetan-handout)
+  (let* ((dir (make-temp-file "bcat-emph-" t))
+         (file (expand-file-name "doc.org" dir))
+         (text "#+TITLE: T\n#+OPTIONS: toc:nil num:nil\n\n* Text\n/a/ [role of /b/] · /c/\n"))
+    (unwind-protect
+        (progn
+          (let ((coding-system-for-write 'utf-8-unix))
+            (with-temp-file file (insert text)))
+          (dolist (copy (list (bcat-export-test--copy-text #'bcat-export-pdf file "")
+                              (bcat-export-test--copy-text #'tibetan-handout-export-pdf file)))
+            (should (string-match-p (concat "role of /b/" (string #x200b) "\\]") copy)))
+          (should (equal text (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+      (let ((buf (get-file-buffer file))) (when buf (kill-buffer buf)))
+      (delete-directory dir t))))
+
 (provide 'bcat-export-test)
 ;;; bcat-export-test.el ends here
