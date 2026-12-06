@@ -1198,6 +1198,7 @@ Rules:
 %s
 - In translations, give a quoted verse line in quotation marks — never a verse line's number (that belongs in lemma).
 - sentences: one entry per given sentence; grammar: its syntax in one or two sentences — clauses and their linkage, the quotation markers (zhes bya ba …).
+- A long commentary comes in parts. When the request shows what stands before or after the part, read it with the part — a sentence of the part may take up or prepare what stands there; point to a segment of it by its number where that helps — and never write that a gloss, an explanation or the rest of a sentence is not given, not shown or missing when the request shows it. Analyse and return only the segments of the part itself.
 %s
 - JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
 %s- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."
@@ -1208,7 +1209,20 @@ Rules:
             ;; 5.12.: what stands in print
             (bcat-analysis--print-rules) lang)))
 
-(defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit following)
+(defun bcat-commentary--context-block (head sentences)
+  "HEAD and SENTENCES ((NUM (SEG TIBETAN WYLIE) …) …) as lines to read
+with a part of a commentary request — Wylie under the segment numbers,
+no more; \"\" without sentences."
+  (if (null sentences)
+      ""
+    (concat head
+            (mapconcat (lambda (s)
+                         (concat (format "Sentence %d\n" (car s))
+                                 (mapconcat (lambda (g) (format "[%d] %s" (nth 0 g) (nth 2 g)))
+                                            (cdr s) "\n")))
+                       sentences "\n"))))
+
+(defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit following around)
   "The user prompt of a commentary request: VERSE ((NUM . WYLIE) …) the
 Tibetan verse lines, SENTENCES ((NUM (SEG TIBETAN WYLIE) …) …) the
 commentary, REFS ((NAME . TEXT) …), CONTEXT the source's
@@ -1216,7 +1230,12 @@ commentary, REFS ((NAME . TEXT) …), CONTEXT the source's
 the passage translates — for the bhāṣya (22.11.), not for a Tibetan
 commentator.  FOLLOWING (NAME PADAS . SANSKRIT-LINES,
 `bcat-commentary--following'): the verse that follows, on which a
-commentator may go on within the passage (5.12.)."
+commentator may go on within the passage (5.12.).  AROUND (BEFORE .
+AFTER), sentences as SENTENCES: what stands before and after them when
+the commentary goes in parts (`bcat-commentary--chunks') — 6.12.,
+Prüfung MSA IX.64: the last sentence of the first part „opens the
+subsequent prose gloss (not given here)“, and the gloss stood in the
+second."
   (concat
    (if context (concat (mapconcat #'identity context "\n") "\n\n") "")
    "The verse (Tibetan, by line):\n"
@@ -1237,12 +1256,18 @@ commentator may go on within the passage (5.12.)."
                                                      (mapconcat #'identity (cddr following) " ")))))
                           "\n"))
      "")
+   (bcat-commentary--context-block
+    "\n\nBefore this part of the commentary stands (to read with it — analyse none of it, return no segment of it):\n"
+    (car around))
    "\n\nThe commentary — sentences and segments:\n"
    (mapconcat (lambda (s)
                 (concat (format "Sentence %d\n" (car s))
                         (mapconcat (lambda (g) (bcat-analysis--segment-entry (nth 0 g) (nth 1 g) (nth 2 g)))
                                    (cdr s) "\n")))
               sentences "\n")
+   (bcat-commentary--context-block
+    "\n\nAfter this part the commentary goes on (to read with it — analyse none of it, return no segment of it):\n"
+    (cdr around))
    ;; 5.12.: the stems of its verbs from the table of verb stems
    (bcat-analysis--verb-stems-block
     (cl-loop for s in sentences append (mapcar (lambda (g) (nth 2 g)) (cdr s))))
@@ -1633,16 +1658,21 @@ the run ends and the next C-c u G asks again."
          ;; 5.12.: the verse that follows — a commentator goes on to it
          (following (bcat-commentary--following (plist-get run :section) lead source))
          (dm (plist-get run :dm))
+         (entries (lambda (part)
+                    (mapcar (lambda (s)
+                              (cons (plist-get s :sent-num)
+                                    (mapcar (lambda (g) (list (car g) (cdr g) (bcat-sentence--wylie (cdr g))))
+                                            (plist-get s :segs))))
+                            part)))
          (k 0))
     (bcat-commentary--status run (format "angefragt (%d Teil%s)" (length chunks)
                                          (if (= 1 (length chunks)) "" "e")))
     (dolist (chunk chunks)
       (let* ((k (cl-incf k))
-             (sentences (mapcar (lambda (s)
-                                  (cons (plist-get s :sent-num)
-                                        (mapcar (lambda (g) (list (car g) (cdr g) (bcat-sentence--wylie (cdr g))))
-                                                (plist-get s :segs))))
-                                chunk))
+             (sentences (funcall entries chunk))
+             ;; 6.12.: a part reads what stands before and after it
+             (around (cons (funcall entries (apply #'append (cl-subseq chunks 0 (1- k))))
+                           (funcall entries (apply #'append (nthcdr k chunks)))))
              (tr (cdr (assq k dm)))
              (refs (and tr (list (cons "DharmaMitra" tr)))))
         (tibetan-discussion--submit
@@ -1650,7 +1680,7 @@ the run ends and the next C-c u G asks again."
          (lambda ()
            (cons (bcat-commentary-system-prompt (or (plist-get meta :target-lang) "en"))
                  (bcat-commentary-user-prompt verse sentences refs (plist-get meta :claude-context)
-                                              sanskrit following)))
+                                              sanskrit following around)))
          (lambda (_f response) (bcat-commentary--land doc k response))
          (lambda (_f reason) (bcat-commentary--fail doc k reason)))))))
 

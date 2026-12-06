@@ -1938,6 +1938,59 @@ all have."
                              #'string<)))
         (should-not (bcat-commentary-incomplete-p "Section IX.16" csrc))))))
 
+(ert-deftest bcat-commentary-part-knows-the-rest-of-the-passage ()
+  "6.12. (Prüfung MSA IX.64, ⟦1908⟧: „opens the subsequent prose gloss
+\(not given here)“ — the gloss follows in the next sentence, which went
+with the second part of the request): a commentary that goes in parts
+shows each part what stands before and after it — the other sentences
+in Wylie under their segment numbers, to read, not to analyse —, and
+the rules say so.  A commentary in one part has the request it had."
+  (let* ((verse '((139 . "ji ltar chu yi snod chag na/ /")))
+         (part '((260 (630 "དཔེར་ན།" "dper na/"))))
+         (plain (bcat-commentary-user-prompt verse part nil))
+         (user (bcat-commentary-user-prompt
+                verse part nil nil nil nil
+                '(((259 (627 "ཇི་ལྟར།" "ji ltar chu yi snod chag na/ /") (628 "ཞེས།" "zhes bya ba la/")))
+                  . ((261 (640 "དེ་བཞིན།" "de bzhin du sbyar ro/")))))))
+    (should-not (string-match-p "this part" plain))
+    (should (equal plain (bcat-commentary-user-prompt verse part nil nil nil nil '(nil))))
+    (should (string-match-p (regexp-quote "Sentence 259\n[627] ji ltar chu yi snod chag na/ /\n[628] zhes bya ba la/")
+                            user))
+    (should (string-match-p (regexp-quote "Sentence 261\n[640] de bzhin du sbyar ro/") user))
+    ;; in the order of the text: what stands before, the part, what follows
+    (let ((before (string-match "\\[627\\] " user))
+          (own (string-match "The commentary — sentences and segments" user))
+          (after (string-match "\\[640\\] " user)))
+      (should (and before own after (< before own after))))
+    ;; to read, not to analyse: Wylie alone
+    (should-not (string-match-p "ཇི་ལྟར།\\|དེ་བཞིན།" user)))
+  (should (string-match-p "before or after the part" (bcat-commentary-system-prompt "en")))
+  (bcat-commentary-test--with-msa
+    (let ((bcat-commentary-chunk-segments 4))
+      (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+        (bcat-sentence-test--fetch-n src 36)
+        (let* ((by-kind (cl-mapcar #'cons kinds prompts))
+               (own "The commentary — sentences and segments")
+               (first (cddr (assoc "bcat-commentary-1" by-kind)))
+               (second (cddr (assoc "bcat-commentary-2" by-kind)))
+               (third (cddr (assoc "bcat-commentary-3" by-kind))))
+          (should-not (string-match-p "Before this part" first))
+          (should (string-match-p "After this part" first))
+          (should (string-match-p "Before this part" second))
+          (should (string-match-p "After this part" second))
+          (should (string-match-p "Before this part" third))
+          (should-not (string-match-p "After this part" third))
+          ;; the first segment of the passage: the first part's own, the others' context
+          (should (> (string-match "\\[626\\] " first) (string-match own first)))
+          (should (< (string-match "\\[626\\] " second) (string-match own second)))
+          (should (< (string-match "\\[626\\] " third) (string-match own third)))))))
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36)
+      (let ((user (cddr (assoc "bcat-commentary-1" (cl-mapcar #'cons kinds prompts)))))
+        (should user)
+        (should-not (string-match-p "this part" user))))))
+
 (ert-deftest bcat-commentary-fetch-only-what-is-missing ()
   "The verse analysed, the commentary not (or the other way round):
 C-c u G does only what is missing.  From Sthiramati's source it goes to
