@@ -434,7 +434,31 @@ headings as lines with a colon, the rules word for word (20.11.)."
             (string-trim (replace-regexp-in-string "^\\*+[ \t]+\\(.*?\\)[ \t]*$" "\\1:" checklist))
             "\n")))
 
-(defun bcat-analysis-sanskrit-system-prompt (target &optional bhasya recitation checklist)
+(defconst bcat-analysis--layers-rule
+  "- Other layers: the request may give the other layers on the verse as transmitted text — the verse in the other language, the bhāṣya, a commentary (one kept in Tibetan translation has its translators' wording). Read them before you analyse; analyse and return none of them. Check every decision of your analysis against them and correct it before you answer: number and case of a form (a gloss in the dual shows a dual); type and resolution of a compound (a gloss that paraphrases it decides between karmadhāraya and bahuvrīhi); what a pronoun refers to; which words belong together and what a case depends on; the sense of a term; how many members a list has. Where a Tibetan word of one layer renders a Sanskrit term of another, identify the two and analyse the word as that term. Say only what the layers as given show: a difference between two layers is one only when you can quote both sides from the request — never report a difference, a reading or a variant from memory. Where a layer reads your passage otherwise than you do, or the layers differ among themselves, say so in note, name the layer and give its words in /italic/; do not present your reading as the only one, and do not call a published translation wrong that follows one of the layers. Where a layer shows that a word of your passage may be miswritten (a commentary quotes the line with another word, the other language presupposes another), say so in note as a question of the text, and build no interpretation on the doubtful word.\n"
+  "The rule of a request that is given the other layers on its verse
+\(`bcat-analysis--layers-block') — Carsten 6.12.: „Ja, einbauen“, the
+cross-check against bhāṣya, Sthiramati and the Sanskrit.  Each clause
+answers a finding of the review of MSA IX.64/65: /dvayoḥ/ as a genitive
+singular beside a bhāṣya in the dual, /mahāmāyaḥ/ as karmadhāraya, „three
+genitives“ of four, /gnas bcas pa/ not taken as /sāśraya/, a difference
+„bzo dang“ no text has, a reading of /sāśraya/ against Sthiramati's
+division printed in the same handout, translations „wrong“ that follow
+the Tibetan, an interpretation built on /bsten te/ where the commentary
+has /bstan/.")
+
+(defun bcat-analysis--layers-block (layers)
+  "LAYERS ((NAME . LINES) …) — the other layers on the verse of a
+request, as transmitted (`bcat-commentary-layers') — as a block of the
+user prompt: each under its name, to check against, not to analyse;
+\"\" without layers."
+  (if (null layers)
+      ""
+    (concat "\n\nThe other layers on this verse — transmitted text to check your analysis against (analyse none of it, return no segment of it):\n\n"
+            (mapconcat (lambda (l) (concat (car l) ":\n" (string-join (cdr l) "\n")))
+                       layers "\n\n"))))
+
+(defun bcat-analysis-sanskrit-system-prompt (target &optional bhasya recitation checklist layers)
   "The system prompt of the Sanskrit sentence analysis (§5.74, Carsten
 29.10.: his Sanskrit is rudimentary, the class has Sanskrit
 professionals and goes deep into the grammar — roots, gaṇa, stems;
@@ -449,7 +473,9 @@ the checklist for the Sanskrit analysis
 \(Templates/analysis/checklist-sanskrit.org, `bcat-sentence--sanskrit-checklist')
 — the mistakes the fetch made more than once and that were corrected by
 hand; after the rules, before the closing lines
-\(`bcat-analysis--checklist-block')."
+\(`bcat-analysis--checklist-block').  LAYERS: the document is read with
+other layers on its verses, which its requests are given to check
+against (`bcat-analysis--layers-rule', 6.12.)."
   (let ((lang (bcat-analysis--language target)))
     (format "You are a Sanskritist preparing one sentence or verse of a Sanskrit text for a university reading class of experienced Sanskritists; one participant reads Sanskrit only haltingly, so every form is spelled out. Work segment by segment, then on the whole sentence. Use the grammatical terminology of Goldman & Sutherland Goldman, Devavāṇīpraveśikā: Sanskrit terms, with the English equivalent where it helps. Answer with ONE JSON object and nothing else (no prose, no code fence):
 
@@ -489,6 +515,7 @@ Rules:
                  (concat "- bhasya_translation: the bhāṣya on this verse translated whole — close to the Sanskrit as given, the key terms with the original in parentheses; the Tibetan only where it reads otherwise.\n"
                  "- bhasya_hint: the bhāṣya on this verse is given as context; one to three sentences on what in it matters for reading the verse — how it takes a word or the verse's function, a reading it presupposes, where its Tibetan says something else; Sanskrit and Tibetan words in /italic/; \"\" when nothing.\n")
                "")
+             (if layers bcat-analysis--layers-rule "")
              (if recitation
                  "- recitation: for prose only (for a verse []): the transmitted text of the whole sentence exactly as given — same spelling and sandhi, nothing added or left out —, divided for reading aloud into lines, one array entry per line, each a sense unit of a few words ending at a clause or phrase boundary (break only where the text has a space); inside a line mark a short breath pause with ¦.\n"
                "")
@@ -499,7 +526,7 @@ Rules:
             (bcat-analysis--print-rules)
             lang)))
 
-(defun bcat-analysis-sanskrit-user-prompt (sent-num verse segs refs &optional context bhasya second lectures metre)
+(defun bcat-analysis-sanskrit-user-prompt (sent-num verse segs refs &optional context bhasya second lectures metre layers)
   "The user prompt for the Sanskrit sentence SENT-NUM (VERSE its :VERSE:
 or nil): SEGS ((NUM TEXT) …) the segments as transmitted, REFS ((NAME .
 TEXT) …) the reference translations, CONTEXT the document's
@@ -507,7 +534,8 @@ TEXT) …) the reference translations, CONTEXT the document's
 on the verse — lines as transmitted, the Tibetan in Wylie; SECOND and
 LECTURES as in `bcat-analysis-user-prompt'; METRE the name of the metre
 the tool scans (`bcat-sentence--metre-name') — 5.11., TĀ 1.1: without
-it Claude named Śālinī for a Nardaṭaka."
+it Claude named Śālinī for a Nardaṭaka.  LAYERS ((NAME . LINES) …): the
+other layers on the verse, to check against (6.12.)."
   (concat
    (if context (concat (mapconcat #'identity context "\n") "\n\n") "")
    (format "Sentence %d%s — segments:\n" sent-num (if verse (format " (%s)" verse) ""))
@@ -520,6 +548,7 @@ it Claude named Śālinī for a Nardaṭaka."
                (if (car bhasya) (concat "\nSanskrit: " (string-join (car bhasya) " ")) "")
                (if (cdr bhasya) (concat "\nTibetan: " (string-join (cdr bhasya) " ")) ""))
      "")
+   (bcat-analysis--layers-block layers)
    (bcat-analysis--references-block refs)
    (bcat-analysis--comparison-block refs lectures)
    (if second (bcat-analysis--second-request second) "")
@@ -528,7 +557,7 @@ it Claude named Śālinī for a Nardaṭaka."
 ;; Bilingual (§5.74, Carsten 30.10.): the Sanskrit request above, then
 ;; one for the Tibetan translation.
 
-(defun bcat-analysis-tibetan-system-prompt (target &optional bhasya)
+(defun bcat-analysis-tibetan-system-prompt (target &optional bhasya layers)
   "System prompt of the Tibetan request of a bilingual sentence (§5.74,
 Carsten 30.10.: the class reads and translates the Sanskrit, then reads
 the Tibetan aloud and discusses where it differs; the Tibetan file of
@@ -552,8 +581,9 @@ BHASYA: the Tibetan file of a verse pair has the bhāṣya below the verse
 \(MSA) — the answer has `bhasya_translation' too, the Tibetan bhāṣya
 translated from the Tibetan (Carsten 3.12.: the Tibetan file carried
 the translation of the Sanskrit bhāṣya word for word), and
-`bhasya_difference', the same for the two bhāṣyas (4.12.).  Constant
-per document."
+`bhasya_difference', the same for the two bhāṣyas (4.12.).  LAYERS as
+in `bcat-analysis-sanskrit-system-prompt' (6.12.).  Constant per
+document."
   (let ((lang (bcat-analysis--language target)))
     (format "You prepare the Tibetan translation of one sentence of a Sanskrit Buddhist text for a university reading class that reads and translates the Sanskrit first, then reads the Tibetan aloud, analyses it and discusses where it differs from the Sanskrit. Work segment by segment, then on the whole sentence. Answer with ONE JSON object and nothing else (no prose, no code fence):
 
@@ -576,10 +606,11 @@ Rules:
                  "- bhasya_translation: the Tibetan bhāṣya on this verse, given below the segments, translated whole from the Tibetan as it stands — not from the Sanskrit, and no copy of a translation of the Sanskrit bhāṣya: where the Tibetan words or construes it differently, the translation shows it; the key terms with the Tibetan (Wylie) in parentheses; \"\" when no bhāṣya is given.\n"
                  "- bhasya_difference: the same as substantive_difference, for the bhāṣya — the Sanskrit bhāṣya against the Tibetan one, both given below the segments, not the readings of the verse (that is substantive_difference); \"\" when the two bhāṣyas do not differ in content or one of them is not given — empty, never a sentence saying that they agree.\n")
               "")
-            (bcat-analysis--print-rules)
+            (concat (if layers bcat-analysis--layers-rule "")
+                    (bcat-analysis--print-rules))
             lang)))
 
-(defun bcat-analysis-tibetan-user-prompt (sent-num verse sanskrit tibetan refs &optional context second lectures bhasya bhasya-sanskrit)
+(defun bcat-analysis-tibetan-user-prompt (sent-num verse sanskrit tibetan refs &optional context second lectures bhasya bhasya-sanskrit layers)
   "User prompt of the Tibetan request for sentence SENT-NUM (VERSE its
 :VERSE: or nil): SANSKRIT ((NUM TEXT TRANSLATION) …) the Sanskrit
 segments as transmitted with the translation of the Sanskrit answer,
@@ -589,7 +620,8 @@ translations of the Tibetan, CONTEXT the #+TIBETAN_CLAUDE_CONTEXT lines
 `bcat-analysis-user-prompt', BHASYA the lines of the Tibetan bhāṣya on
 the verse in Wylie, to be translated (`bhasya_translation', 3.12.),
 BHASYA-SANSKRIT those of the Sanskrit one, to compare it with
-\(`bhasya_difference', 4.12.) — given only beside the Tibetan."
+\(`bhasya_difference', 4.12.) — given only beside the Tibetan.  LAYERS
+as in `bcat-analysis-sanskrit-user-prompt' (6.12.)."
   (concat
    (if context (concat (mapconcat #'identity context "\n") "\n\n") "")
    (format "Sentence %d%s — Sanskrit segments:\n" sent-num (if verse (format " (%s)" verse) ""))
@@ -607,6 +639,7 @@ BHASYA-SANSKRIT those of the Sanskrit one, to compare it with
        (concat "\n\nBhāṣya on this verse — Tibetan, to translate (bhasya_translation):\n"
                (string-join bhasya " "))
      "")
+   (bcat-analysis--layers-block layers)
    (bcat-analysis--references-block refs)
    (bcat-analysis--comparison-block refs lectures)
    (if second (bcat-analysis--second-request second) "")

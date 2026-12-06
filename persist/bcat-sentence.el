@@ -291,6 +291,34 @@ bhāṣya, stand in it."
        (cl-some (lambda (s) (plist-get s :verse)) (bcat-sentence--sentences source-file))
        t))
 
+(defun bcat-sentence--layered-p (source-file)
+  "Non-nil when the Sanskrit SOURCE-FILE is read with other layers on
+its verses — verse by verse with the bhāṣya (`bcat-sentence--verse-mode-p')
+or with commentaries named (#+CAT_COMMENTARY): its requests are given
+them to check against (`bcat-sentence--layers', 6.12.).  Said of the
+document, not of a sentence — the system prompt stays constant."
+  (and (bcat-sentence--sanskrit-p source-file)
+       (or (bcat-sentence--verse-mode-p source-file)
+           (bcat-sentence--header-values source-file "CAT_COMMENTARY"))
+       t))
+
+(defun bcat-sentence--layers (sentence source-file &rest skip)
+  "The other layers on the verse of SENTENCE of the Sanskrit SOURCE-FILE
+for a request: ((NAME . LINES) …) as `bcat-commentary-layers' reads
+them from the sources, without the layers SKIP (keys) — what the
+request gives itself.  SENTENCE the verse, or a sentence of its Section
+\(the bhāṣya as a sentence pair of its own).  nil for a document read
+without layers (`bcat-sentence--layered-p') and for a sentence under no
+verse."
+  (when (bcat-sentence--layered-p source-file)
+    (require 'bcat-commentary)
+    (let ((verse (if (plist-get sentence :verse)
+                     sentence
+                   (cl-find-if (lambda (s) (plist-get s :verse))
+                               (bcat-sentence--section-sentences sentence source-file)))))
+      (and verse
+           (mapcar #'cdr (bcat-commentary-layers (list verse) source-file skip))))))
+
 (defun bcat-sentence--section-sentences (sentence source-file)
   "The sentences of SOURCE-FILE in the Section of SENTENCE (a plist), in
 order."
@@ -676,6 +704,7 @@ footnote definitions in them at the end (`bcat-analysis-footnotes-last')."
               refs "\n\n")))
 
 (declare-function bcat-commentary-source "bcat-commentary" (source-file))
+(declare-function bcat-commentary-layers "bcat-commentary" (verses lead &optional skip))
 (declare-function bcat-commentary-sources "bcat-commentary" (source-file))
 (declare-function bcat-commentary-lead "bcat-commentary" (commentary-source))
 (declare-function bcat-commentary--verses "bcat-commentary" (section lead commentary-source))
@@ -1805,10 +1834,13 @@ goes with the request (20.11., `bcat-sentence--reviewed-block')."
         ;; for: a verse's request — not that of the bhāṣya as a sentence
         ;; pair of its own
         (let ((verse-mode (and (plist-get sentence :verse)
-                               (bcat-sentence--verse-mode-p source-file))))
+                               (bcat-sentence--verse-mode-p source-file)))
+              ;; 6.12.: the other layers on the verse, to check against
+              (layered (bcat-sentence--layered-p source-file)))
           (cons (bcat-analysis-sanskrit-system-prompt
                  target verse-mode (equal (bcat-sentence-template-name source-file) "sanskrit")
-                 (bcat-sentence--sanskrit-checklist source-file))
+                 (bcat-sentence--sanskrit-checklist source-file)
+                 layered)
                 (bcat-analysis-sanskrit-user-prompt
                  (plist-get sentence :sent-num) (plist-get sentence :verse)
                  (mapcar (lambda (s) (list (car s) (cdr s))) segs)
@@ -1817,7 +1849,14 @@ goes with the request (20.11., `bcat-sentence--reviewed-block')."
                  (and verse-mode (bcat-sentence--bhasya-texts (plist-get sentence :sent-num)
                                                               source-file))
                  second lectures
-                 (bcat-sentence--metre-name segs))))
+                 (bcat-sentence--metre-name segs)
+                 ;; without what the request gives itself: the passage,
+                 ;; and the bhāṣya below a verse
+                 (and layered
+                      (if (plist-get sentence :verse)
+                          (apply #'bcat-sentence--layers sentence source-file 'verse-sanskrit
+                                 (and verse-mode '(bhasya-sanskrit bhasya-tibetan)))
+                        (bcat-sentence--layers sentence source-file 'bhasya-sanskrit))))))
       (cons (bcat-analysis-system-prompt target)
             (bcat-analysis-user-prompt
              (plist-get sentence :sent-num) (plist-get sentence :verse)
@@ -2012,13 +2051,15 @@ where the two differ in content (4.12.)."
                       (bcat-sentence--paired-p source-file)
                       (bcat-sentence--verse-mode-p source-file)))
          (texts (and bhasya (bcat-sentence--bhasya-texts n source-file)))
+         ;; 6.12.: the other layers on the verse, to check against
+         (layered (bcat-sentence--layered-p source-file))
          (meta (ignore-errors (tibetan-analysis--read-source-metadata source-file)))
          (partner (bcat-sentence-parallel-source source-file))
          (pmeta (ignore-errors (tibetan-analysis--read-source-metadata partner)))
          (tsegs (bcat-sentence--parallel-segs n source-file))
          (own (mapcar (lambda (c) (cons (bcat-analysis--num c) (bcat-analysis--field c 'translation)))
                       (alist-get 'segments parsed))))
-    (cons (bcat-analysis-tibetan-system-prompt (or (plist-get meta :target-lang) "en") bhasya)
+    (cons (bcat-analysis-tibetan-system-prompt (or (plist-get meta :target-lang) "en") bhasya layered)
           (bcat-analysis-tibetan-user-prompt
            n (plist-get sentence :verse)
            (mapcar (lambda (s) (list (car s) (cdr s) (cdr (assq (car s) own))))
@@ -2035,7 +2076,13 @@ where the two differ in content (4.12.)."
            nil
            (cdr texts)
            ;; 4.12.: the Sanskrit one beside it, to compare (bhasya_difference)
-           (car texts)))))
+           (car texts)
+           ;; the passage in both languages is the request's own
+           (and layered
+                (if (plist-get sentence :verse)
+                    (apply #'bcat-sentence--layers sentence source-file 'verse-sanskrit 'verse-tibetan
+                           (and bhasya '(bhasya-sanskrit bhasya-tibetan)))
+                  (bcat-sentence--layers sentence source-file 'bhasya-sanskrit 'bhasya-tibetan)))))))
 
 (defun bcat-sentence--tibetan-land (file sentence source-file refs parsed trefs response)
   "Finish the bilingual FILE with the Tibetan answer RESPONSE (PARSED the

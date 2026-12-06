@@ -1991,6 +1991,134 @@ the rules say so.  A commentary in one part has the request it had."
         (should user)
         (should-not (string-match-p "this part" user))))))
 
+(ert-deftest bcat-commentary-layers ()
+  "6.12. (Carsten: „Ja, einbauen“ — the cross-check against bhāṣya,
+Sthiramati and the Sanskrit; Prüfung MSA IX.64/65): the layers on a
+verse as transmitted text, read from the sources, nothing fetched — the
+verse in Sanskrit and in Tibetan by line, the bhāṣya in both, every
+commentator named for the verse with the segments of the Sections that
+cover it.  Each (KEY NAME . LINES); a request leaves out what it gives
+itself."
+  (bcat-commentary-test--with-msa
+    (bcat-commentary-test--with-siglum csrc "D4034")
+    (let* ((v16 (bcat-sentence--sentence 36 src))
+           (v17 (bcat-sentence--sentence 38 src))
+           (layers (bcat-commentary-layers (list v16) src)))
+      (should (equal (list 'verse-sanskrit 'verse-tibetan 'bhasya-sanskrit 'bhasya-tibetan csrc)
+                     (mapcar #'car layers)))
+      (should (equal '("The verse — Sanskrit" "MSA IX.16"
+                       "[92] yathodabhājane bhinne candrabimbaṃ na dṛśyate /"
+                       "[93] tathā duṣṭeṣu sattveṣu buddhabimbaṃ na dṛśyate // 16")
+                     (cdr (assq 'verse-sanskrit layers))))
+      (let ((tib (cdr (assq 'verse-tibetan layers))))
+        (should (equal "The verse — Tibetan" (car tib)))
+        (should (equal '("MSA IX.16" "[139] ji ltar chu yi snod chag na/ /") (cl-subseq tib 1 3)))
+        (should (= 6 (length tib))))
+      (should (equal '("The bhāṣya — Sanskrit" "MSA IX.16" "atha pañcamaḥ ślokaḥ /")
+                     (cl-subseq (cdr (assq 'bhasya-sanskrit layers)) 0 3)))
+      (should (string-prefix-p "lnga pa 'dis ni thams cad du song ba"
+                               (nth 2 (cdr (assq 'bhasya-tibetan layers)))))
+      (let ((sth (cdr (assoc csrc layers))))
+        (should (equal "Sthiramati (D4034)" (car sth)))
+        (should (equal "[626] dpe bstan pa'i phyir/" (nth 1 sth)))
+        (should (= 10 (length (cdr sth))))
+        (should (string-prefix-p "[635] " (car (last sth)))))
+      ;; what a request gives itself
+      (should (equal '(verse-tibetan bhasya-sanskrit bhasya-tibetan)
+                     (mapcar #'car (bcat-commentary-layers (list v16) src (list 'verse-sanskrit csrc)))))
+      ;; a verse without bhāṣya under a Section of the commentator that covers it
+      (should (equal (list 'verse-sanskrit 'verse-tibetan csrc)
+                     (mapcar #'car (bcat-commentary-layers (list v17) src))))
+      ;; the verses of a commentator's Section: each by its name, his text once
+      (let ((both (bcat-commentary-layers (list v16 v17) src)))
+        (should (member "MSA IX.17" (cdr (assq 'verse-sanskrit both))))
+        (should (member "[95] dvādaśāyatanāni // 17" (cdr (assq 'verse-sanskrit both))))
+        (should (= 10 (length (cddr (assoc csrc both))))))
+      (should-not (bcat-commentary-layers nil src)))))
+
+(ert-deftest bcat-analysis-layers-in-the-requests ()
+  "The layers in a request: one block after the passage — each layer
+under its name, to check against, not to analyse —, and one rule in the
+system prompt of a document read with layers.  Without layers the
+requests are what they were."
+  (let ((layers '(("The verse — Tibetan" "MSA IX.16" "[139] ji ltar chu yi snod chag na/ /")
+                  ("Sthiramati (D4034)" "[626] dpe bstan pa'i phyir/"))))
+    (should (equal "" (bcat-analysis--layers-block nil)))
+    (let ((block (bcat-analysis--layers-block layers)))
+      (should (string-match-p
+               (regexp-quote (concat "The verse — Tibetan:\nMSA IX.16\n[139] ji ltar chu yi snod chag na/ /\n\n"
+                                     "Sthiramati (D4034):\n[626] dpe bstan pa'i phyir/"))
+               block))
+      (should (string-match-p "analyse none of it" block)))
+    (let ((plain (bcat-analysis-sanskrit-user-prompt 36 "MSA IX.16" '((92 "yathā")) nil))
+          (user (bcat-analysis-sanskrit-user-prompt 36 "MSA IX.16" '((92 "yathā")) nil
+                                                    nil nil nil nil nil layers)))
+      (should-not (string-match-p "other layers" plain))
+      (should (equal plain (bcat-analysis-sanskrit-user-prompt 36 "MSA IX.16" '((92 "yathā")) nil
+                                                               nil nil nil nil nil nil)))
+      (should (string-match-p (regexp-quote "Sthiramati (D4034):\n[626] dpe bstan pa'i phyir/") user))
+      (should (< (string-match "segments:" user)
+                 (or (string-match "Sthiramati (D4034)" user) 0)
+                 (string-match "Return the JSON" user))))
+    (let ((plain (bcat-analysis-tibetan-user-prompt 36 "MSA IX.16" '((92 "yathā" "as")) '((139 "ཇི" "ji ltar")) nil))
+          (user (bcat-analysis-tibetan-user-prompt 36 "MSA IX.16" '((92 "yathā" "as")) '((139 "ཇི" "ji ltar")) nil
+                                                   nil nil nil nil nil layers)))
+      (should-not (string-match-p "other layers" plain))
+      (should (string-match-p (regexp-quote "Sthiramati (D4034):\n[626] dpe bstan pa'i phyir/") user)))
+    (should-not (string-match-p "Other layers" (bcat-analysis-sanskrit-system-prompt "en" t)))
+    (should (string-match-p "- Other layers: " (bcat-analysis-sanskrit-system-prompt "en" t nil nil t)))
+    (should-not (string-match-p "Other layers" (bcat-analysis-tibetan-system-prompt "en" t)))
+    (should (string-match-p "- Other layers: " (bcat-analysis-tibetan-system-prompt "en" t t)))))
+
+(ert-deftest bcat-verse-requests-read-the-other-layers ()
+  "C-c u G on a verse read with its bhāṣya and a commentator: the
+Sanskrit request of the verse has the Tibetan verse and the
+commentator's text beside the bhāṣya it had; the Tibetan request the
+commentator's; the requests of the bhāṣya as a sentence pair the verse
+in both languages and the commentator's — none what it gives itself.
+The rule stands in the system prompt of each."
+  (bcat-commentary-test--with-msa
+    (should (bcat-sentence--layered-p src))
+    (should-not (bcat-sentence--layered-p csrc))
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36)
+      (cl-flet ((request (head) (cl-find-if (lambda (p) (string-match-p head (cdr p))) prompts))
+                (times (needle text) (let ((n 0) (pos 0))
+                                       (while (string-match (regexp-quote needle) text pos)
+                                         (setq n (1+ n) pos (match-end 0)))
+                                       n)))
+        (let ((skt (request "Sentence 36 (MSA IX\\.16) — segments"))
+              (tib (request "Sentence 36 (MSA IX\\.16) — Sanskrit segments"))
+              (sth "[626] dpe bstan pa'i phyir/"))
+          (should skt)
+          (should tib)
+          (should (string-match-p "- Other layers: " (car skt)))
+          (should (string-match-p "- Other layers: " (car tib)))
+          (should (= 1 (times sth (cdr skt))))
+          (should (= 1 (times "[139] ji ltar chu yi snod chag na/ /" (cdr skt))))
+          ;; its own segments and the bhāṣya below it are no layers of it
+          (should (string-match-p "Bhāṣya on this verse (context):" (cdr skt)))
+          (should-not (string-match-p "The verse — Sanskrit:\\|The bhāṣya — " (cdr skt)))
+          (should (= 1 (times "yathodabhājane bhinne" (cdr skt))))
+          (should (= 1 (times sth (cdr tib))))
+          (should-not (string-match-p "The verse — \\|The bhāṣya — " (cdr tib)))
+          (should (= 1 (times "yathodabhājane bhinne" (cdr tib)))))
+        ;; the bhāṣya as a sentence pair of its own
+        (let ((skt (request "Sentence 35 — segments"))
+              (tib (request "Sentence 35 — Sanskrit segments")))
+          (progn
+            (should skt)
+            (should tib)
+            (should (string-match-p (regexp-quote "The verse — Sanskrit:\nMSA IX.16\n[92] yathodabhājane bhinne")
+                                    (cdr skt)))
+            (should (string-match-p (regexp-quote "[139] ji ltar chu yi snod chag na/ /") (cdr skt)))
+            (should (string-match-p (regexp-quote "[626] dpe bstan pa'i phyir/") (cdr skt)))
+            (should-not (string-match-p "The bhāṣya — Sanskrit:" (cdr skt)))
+            (should (string-match-p (regexp-quote "The verse — Sanskrit:\nMSA IX.16\n[92] yathodabhājane bhinne")
+                                    (cdr tib)))
+            (should (string-match-p (regexp-quote "[626] dpe bstan pa'i phyir/") (cdr tib)))
+            (should-not (string-match-p "The bhāṣya — " (cdr tib)))))))))
+
 (ert-deftest bcat-commentary-fetch-only-what-is-missing ()
   "The verse analysed, the commentary not (or the other way round):
 C-c u G does only what is missing.  From Sthiramati's source it goes to

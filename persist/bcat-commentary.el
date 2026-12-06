@@ -517,6 +517,69 @@ of LEAD."
              append (mapcar (lambda (g) (bcat-sentence--wylie (cdr g)))
                             (bcat-sentence--bhasya-segs tv parallel)))))
 
+(defun bcat-commentary--layer-name (commentary-source)
+  "COMMENTARY-SOURCE as the name of a layer: the commentator in short
+and the witness the source names — „Sthiramati (D4034)“."
+  (let ((siglum (bcat-sentence--header-value commentary-source "TIBETAN_SIGLUM")))
+    (concat (bcat-commentary--short-author commentary-source)
+            (if (and siglum (not (string-blank-p siglum)))
+                (format " (%s)" (string-trim siglum))
+              ""))))
+
+(defun bcat-commentary-layers (verses lead &optional skip)
+  "The layers on VERSES (sentence plists) of the Sanskrit verse source
+LEAD as transmitted text, read from the sources — nothing is fetched,
+no analysis is needed: ((KEY NAME . LINES) …).  `verse-sanskrit' and
+`verse-tibetan', the verse by segment and by line under its number;
+`bhasya-sanskrit' and `bhasya-tibetan', the bhāṣya around the verse
+\(`bcat-sentence--bhasya-texts'); then, under the path of its source,
+every commentator named for LEAD (`bcat-commentary-sources', not the
+bhāṣya) with the segments of the Sections that cover the verses.  The
+Tibetan in Wylie.  Each verse's lines under its name („MSA IX.64“), a
+commentator's text once.  Without the layers whose KEY is in SKIP — what
+a request gives itself — and without those that have no text.
+Carsten 6.12.: „Ja, einbauen“ — every request about a verse checks its
+analysis against the other layers (`bcat-analysis--layers-rule')."
+  (let* ((bhasya (mapcar (lambda (v)
+                           (cons v (bcat-sentence--bhasya-texts (plist-get v :sent-num) lead)))
+                         verses))
+         (per-verse (lambda (lines-of)
+                      (cl-loop for v in verses
+                               for lines = (funcall lines-of v)
+                               when lines append (cons (plist-get v :verse) lines))))
+         (numbered (lambda (pairs)
+                     (mapcar (lambda (g) (format "[%d] %s" (car g) (string-trim (cdr g)))) pairs))))
+    (cl-remove-if
+     (lambda (layer) (or (null (cddr layer)) (member (car layer) skip)))
+     (append
+      (list
+       (cons 'verse-sanskrit
+             (cons "The verse — Sanskrit"
+                   (funcall per-verse (lambda (v) (funcall numbered (plist-get v :segs))))))
+       (cons 'verse-tibetan
+             (cons "The verse — Tibetan"
+                   (funcall per-verse
+                            (lambda (v) (funcall numbered (bcat-commentary--padas (list v) lead))))))
+       (cons 'bhasya-sanskrit
+             (cons "The bhāṣya — Sanskrit"
+                   (funcall per-verse (lambda (v) (cadr (assq v bhasya))))))
+       (cons 'bhasya-tibetan
+             (cons "The bhāṣya — Tibetan"
+                   (funcall per-verse (lambda (v) (cddr (assq v bhasya)))))))
+      (cl-loop for source in (bcat-commentary-sources lead)
+               unless (or (bcat-commentary-bhasya-p source) (not (file-readable-p source)))
+               collect
+               (cons source
+                     (cons (bcat-commentary--layer-name source)
+                           (cl-loop for section in
+                                    (delete-dups
+                                     (cl-loop for v in verses
+                                              append (copy-sequence
+                                                      (bcat-commentary-sections
+                                                       (plist-get v :section-label) lead source))))
+                                    append (funcall numbered
+                                                    (bcat-commentary--segment-wylies section source))))))))))
+
 (defun bcat-commentary-lemmata-for (section commentary-source)
   "The lemmata the tool finds in the commentary SECTION:
 \((SEG PADA . READINGS) …), see `bcat-commentary-lemmata'."
