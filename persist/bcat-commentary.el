@@ -1235,10 +1235,23 @@ names reads, not the commentator).  5.12. abends: no field of the JSON
 named in the tool's part (`bcat-analysis-without-field-names').  6.12.:
 the reading a lemma line states found again in its segment and pāda
 \(`bcat-commentary-reread'), and the half-verses told that the
-commentary quotes in lines of its own (`bcat-commentary-redivided').  A
-document that has the parts, its links and such lines is not written.
-Returns DOC."
+commentary quotes in lines of its own (`bcat-commentary-redivided').
+6.12. abends: a document that holds Sections the source has set apart
+since is divided first, one document per Section
+\(`bcat-commentary-follow-sections'), and each of them set anew as DOC
+is.  A document that has the parts,
+its links and such lines is not written.  Returns DOC."
   (bcat-sentence--save-visit doc)
+  ;; 6.12. abends: a Section head set after the analysis — one document
+  ;; per Section first (`bcat-commentary-follow-sections')
+  (let* ((source (tibetan-sentence--source-file-from-analysis doc))
+         (section (and source (file-readable-p source)
+                       (bcat-commentary--doc-section doc source))))
+    (when section
+      ;; … and each of the others is set anew as DOC is
+      (dolist (file (bcat-commentary-follow-sections section source))
+        (unless (equal (file-truename file) (file-truename doc))
+          (bcat-commentary-relayout-file file)))))
   (let* ((text (bcat-sentence--text doc))
          (source (tibetan-sentence--source-file-from-analysis doc))
          (new (bcat-commentary-reglossed (bcat-commentary-legacy-text text)))
@@ -1645,6 +1658,284 @@ simply written anew, `open' in `bcat-commentary-state')."
          (not (equal (bcat-commentary--doc-division doc)
                      (bcat-commentary--source-division section commentary-source))))))
 
+;; ----------------------------------------------------------------------------
+;; A Section head set in the source after the analysis: the document
+;; follows it without a fetch (6.12.2026, MSA IX.64/65: Sthiramati's
+;; Section IX.64 went on over IX.65 — Carsten on „Sthiramati-Block je
+;; Vers trennen“: „Ja“)
+;; ----------------------------------------------------------------------------
+
+(defun bcat-commentary--named-segments (text segments)
+  "The numbers of SEGMENTS that TEXT names, in its order: singly, or in a
+range („1888–1891“) with all of SEGMENTS it spans.  A number that stands
+in a word or after a point is none („IX.16“, „D137b4“)."
+  (let ((pos 0) (out '()))
+    (while (string-match "[0-9]+" text pos)
+      (let* ((start (match-beginning 0))
+             (end (match-end 0))
+             (a (string-to-number (match-string 0 text)))
+             (own (or (= start 0)
+                      (not (string-match-p "[[:alnum:].]" (char-to-string (aref text (1- start)))))))
+             (b (and own
+                     (eq end (string-match "[–-]\\([0-9]+\\)" text end))
+                     (prog1 (string-to-number (match-string 1 text))
+                       (setq end (match-end 0))))))
+        (setq pos end)
+        (when own
+          (if (and b (memq a segments) (memq b segments) (< a b))
+              (dolist (n segments) (when (<= a n b) (push n out)))
+            (when (memq a segments) (push a out))
+            (when (and b (memq b segments)) (push b out))))))
+    (delete-dups (nreverse out))))
+
+(defconst bcat-commentary--item-start "\\`\\(?:- \\|[0-9]+\\. \\)"
+  "How an item of a list in „Worum es geht“ begins: a point of the
+train of thought („1. “) or an item („- “).")
+
+(defun bcat-commentary--overview-items (block)
+  "BLOCK, a paragraph of „Worum es geht“, as (LABEL . ITEMS) when it is a
+list: LABEL its first line where that is no item („*Der Gedankengang:*“,
+else nil), ITEMS its items, each with the lines that continue it.  nil
+for prose."
+  (let* ((lines (split-string block "\n"))
+         (label (and (not (string-match-p bcat-commentary--item-start (car lines))) (pop lines)))
+         (items '()))
+    (when (and lines (string-match-p bcat-commentary--item-start (car lines)))
+      (dolist (line lines)
+        (if (string-match-p bcat-commentary--item-start line)
+            (push line items)
+          (setcar items (concat (car items) "\n" line))))
+      (cons label (nreverse items)))))
+
+(defun bcat-commentary-overview-divided (overview parts)
+  "OVERVIEW, the text of a „Worum es geht“ written for a whole document,
+for each of PARTS — the segments of the documents it is divided into —
+as a list of texts in their order.  The items of its lists go by the
+segments they name (`bcat-commentary--named-segments'): to the part
+that has one of them; an item that names segments of several parts, or
+none of the document's, to each.  Points counted („1. “) are counted
+anew; a list without items left goes with its label.  Prose stays whole
+in every part — it was written for the whole, and no rule says which
+sentence of it belongs where."
+  (let ((all (apply #'append parts))
+        (blocks (split-string (string-trim overview) "\n[ \t]*\n+" t)))
+    (mapcar
+     (lambda (own)
+       (let ((out '()))
+         (dolist (block blocks)
+           (let ((list (bcat-commentary--overview-items block)))
+             (if (not list)
+                 (push block out)
+               (let* ((n 0)
+                      (items
+                       (delq nil
+                             (mapcar
+                              (lambda (item)
+                                (let* ((counted (string-match "\\`[0-9]+\\. " item))
+                                       (rest (if counted (substring item (match-end 0)) item))
+                                       (named (bcat-commentary--named-segments rest all)))
+                                  (and (or (null named) (cl-intersection named own))
+                                       (if counted (format "%d. %s" (cl-incf n) rest) item))))
+                              (cdr list)))))
+                 (when items
+                   (push (string-join (delq nil (cons (car list) items)) "\n") out))))))
+         (string-join (nreverse out) "\n\n")))
+     parts)))
+
+(defun bcat-commentary--division-of (section commentary-source)
+  "The Sections of COMMENTARY-SOURCE that ONE commentary document holds
+though each is a Section of its own now, SECTION among them — in order,
+the first the one whose document it is —, or nil.  That is the case
+when a Section head was set after the analysis: the document is written
+in the very sentences the source has (`bcat-commentary--doc-division'
+against `bcat-commentary--source-division', each sentence with its
+segments), only that they stand under several heads, and the later
+Sections have no document.  nil where the sentences themselves were
+divided anew (`stale': that takes a fetch), where the later Section has
+a document of its own, and for a document without analysis."
+  (let* ((labels (bcat-commentary--section-labels commentary-source))
+         (at (cl-position section labels :test #'equal))
+         (doc-p (lambda (label) (file-exists-p (bcat-commentary-file label commentary-source))))
+         (from (and at (cl-loop for i downfrom at to 0
+                                when (funcall doc-p (nth i labels)) return i))))
+    (when from
+      (let* ((doc (bcat-commentary-file (nth from labels) commentary-source))
+             (written (and (string-match-p "^⟦[0-9]+⟧ " (bcat-sentence--text doc))
+                           (bcat-commentary--doc-division doc)))
+             (have (bcat-commentary--source-division (nth from labels) commentary-source))
+             (to from))
+        (while (and written
+                    (< (length have) (length written))
+                    (equal have (cl-subseq written 0 (length have)))
+                    (nth (1+ to) labels)
+                    (not (funcall doc-p (nth (1+ to) labels))))
+          (setq to (1+ to)
+                have (append have (bcat-commentary--source-division (nth to labels) commentary-source))))
+        (and written (> to from) (<= at to) (equal have written)
+             (cl-subseq labels from (1+ to)))))))
+
+(defconst bcat-commentary--divided-note
+  "/Für %s zusammen geschrieben; mit der Teilung der Section sind die Punkte nach ihren Segmenten verteilt./"
+  "The first paragraph of a „Worum es geht“ divided along a Section head
+\(`bcat-commentary-follow-sections'); %s the verses it was written for.")
+
+(defun bcat-commentary--archived (doc)
+  "Copy the document DOC into archiv/ beside it, under its name with day
+and time, and return the copy — what a division replaces stays to be
+read.  A copy of the same minute is not overwritten."
+  (let* ((folder (expand-file-name "archiv" (file-name-directory doc)))
+         (name (lambda (time) (expand-file-name
+                               (format "%s %s.org" (file-name-base doc) (format-time-string time))
+                               folder)))
+         (copy (cl-find-if-not #'file-exists-p
+                               (list (funcall name "%Y-%m-%d %H%M") (funcall name "%Y-%m-%d %H%M%S")))))
+    (make-directory folder t)
+    (copy-file doc (or copy (funcall name "%Y-%m-%d %H%M%S-%N")))
+    (or copy (funcall name "%Y-%m-%d %H%M%S-%N"))))
+
+(defun bcat-commentary--sentence-parts (text title)
+  "The `** Sentence N' parts under the level-1 section TITLE of TEXT as
+\((NUM . PART) …), NUM a string, PART from its heading to the next."
+  (let* ((span (bcat-commentary--l1-span text title))
+         (part (if span (substring text (car span) (cdr span)) "")))
+    (mapcar (lambda (s) (cons (car s) (substring part (cadr s) (cddr s))))
+            (bcat-commentary--sentence-spans part))))
+
+(defun bcat-commentary--with-sentence-parts (text title parts)
+  "TEXT with each `** Sentence N' part under its level-1 section TITLE
+replaced by the one PARTS has under that number
+\(`bcat-commentary--sentence-parts'), word for word."
+  (let ((span (bcat-commentary--l1-span text title)))
+    (if (not span)
+        text
+      (let ((part (substring text (car span) (cdr span))))
+        (dolist (s (reverse (bcat-commentary--sentence-spans part)))
+          (let ((old (cdr (assoc (car s) parts))))
+            (when old
+              (setq part (concat (substring part 0 (cadr s)) old (substring part (cddr s)))))))
+        (concat (substring text 0 (car span)) part (substring text (cdr span)))))))
+
+(defun bcat-commentary--part-translation (part)
+  "The translation of the sentence whose part under * Text is PART (its
+*Translation:* paragraph), or nil."
+  (and (string-match "^\\*Translation:\\*[ \t]*\\(\\(?:.+\n?\\)*\\)" part)
+       (let ((translation (string-trim (match-string 1 part))))
+         (and (not (string-empty-p translation)) translation))))
+
+(defun bcat-commentary--link-verses (section commentary-source)
+  "The verse files of the verses SECTION of COMMENTARY-SOURCE comments
+on get their lines on the commentary (`bcat-commentary--patch-links') —
+of „the“ commentary of the verse source (`bcat-commentary-source'), not
+the bhāṣya's."
+  (let* ((lead (bcat-commentary-lead commentary-source))
+         (parallel (bcat-sentence-parallel-source lead)))
+    (dolist (v (and (equal (expand-file-name commentary-source)
+                           (and (bcat-commentary-source lead)
+                                (expand-file-name (bcat-commentary-source lead))))
+                    (bcat-commentary--verses section lead commentary-source)))
+      (let* ((n (plist-get v :sent-num))
+             (assignment (bcat-commentary--verse-assignment n lead))
+             (other (bcat-sentence--parallel-sentence n lead)))
+        (bcat-commentary--patch-links
+         (tibetan-sentence--filepath n (bcat-sentence--analysis-folder lead) lead) n lead assignment)
+        (when other
+          (bcat-commentary--patch-links (bcat-sentence-partner-file n lead)
+                                        (plist-get other :sent-num) parallel assignment))))))
+
+(defun bcat-commentary-follow-sections (section commentary-source)
+  "Divide the commentary document that holds SECTION of
+COMMENTARY-SOURCE together with other Sections
+\(`bcat-commentary--division-of') into one document per Section — without
+a fetch — and return the documents; nil where there is nothing to
+divide.  6.12.2026 (Sthiramati on MSA IX.64/65): until then a Section
+head set after the analysis left the document `stale' and the new
+Section `missing', and C-c u G fetched both anew — an analysis read and
+corrected went for a head that moves no sentence.
+Each document: header, verse and lemma-independent frame as the tool
+writes them today (`bcat-commentary-rump-context'); every sentence under
+* Text and * Philology word for word from the undivided document; the
+translation of the whole from its sentences'; the day of the analysis
+\(#+LAST_ANALYZED) stays.  The user's sections and the file's own stay
+in the first.  „Worum es geht“: a generated one nobody touched goes by
+its segments (`bcat-commentary-overview-divided'), says so in its first
+paragraph (`bcat-commentary--divided-note') and keeps a mark — the next
+fetch writes one for the verse; one written or changed by hand stays
+whole in the first document (Carsten 16.11.: „Am Inhalt meiner
+Handtexte bitte nichts ändern“).  The undivided document is kept
+\(`bcat-commentary--archived'); the verse files get their lines on the
+commentary."
+  (let ((sections (bcat-commentary--division-of section commentary-source)))
+    (when sections
+      (let* ((doc (bcat-commentary-file (car sections) commentary-source))
+             (old (progn (bcat-sentence--save-visit doc) (bcat-commentary-doc-text doc)))
+             (lead (bcat-commentary-lead commentary-source))
+             (texts (bcat-commentary--sentence-parts old "Text"))
+             (philology (bcat-commentary--sentence-parts old "Philology"))
+             (keep (bcat-commentary--keep doc))
+             (analysed (bcat-sentence--text-header old "LAST_ANALYZED"))
+             (divisions (mapcar (lambda (s) (bcat-commentary--source-division s commentary-source))
+                                sections))
+             (overview (bcat-sentence--overview old))
+             (generated (and (cdr overview)
+                             (equal (cdr overview) (bcat-analysis-overview-hash (car overview)))))
+             (divided (and generated
+                           (bcat-commentary-overview-divided
+                            (car overview)
+                            (mapcar (lambda (d) (apply #'append (mapcar #'cdr d))) divisions))))
+             (note (and generated
+                        (format bcat-commentary--divided-note
+                                (mapconcat (lambda (v) (plist-get v :verse))
+                                           (cl-loop for s in sections
+                                                    append (bcat-commentary--verses s lead commentary-source))
+                                           ", "))))
+             (files '()))
+        (bcat-commentary--archived doc)
+        (cl-loop
+         for s in sections
+         for division in divisions
+         for i from 0
+         do (let* ((file (bcat-commentary-file s commentary-source))
+                   (nums (mapcar (lambda (d) (number-to-string (car d))) division))
+                   (own (and generated
+                             (let ((body (nth i divided)))
+                               (and (not (string-empty-p body)) (concat note "\n\n" body)))))
+                   (kept (append
+                          (and analysed (list (cons 'last-analyzed analysed)))
+                          (and own (list (cons 'overview own)
+                                         (cons 'overview-hash (bcat-analysis-overview-hash own))))
+                          ;; the user's sections, the file's own, a „Worum
+                          ;; es geht“ by hand: the first document
+                          (and (= i 0)
+                               (if generated
+                                   (cl-remove-if (lambda (f) (memq (car f) '(overview overview-hash))) keep)
+                                 keep))))
+                   (whole (string-join
+                           (delq nil (mapcar (lambda (n)
+                                               (bcat-commentary--part-translation
+                                                (or (cdr (assoc n texts)) "")))
+                                             nums))
+                           " "))
+                   (text (bcat-sentence--render
+                          "commentary"
+                          (cons (cons 'translation-all whole)
+                                (bcat-commentary-rump-context s commentary-source kept))
+                          commentary-source))
+                   (text (bcat-commentary--with-sentence-parts text "Text" texts))
+                   (text (bcat-commentary--with-sentence-parts text "Philology" philology)))
+              ;; the lines that say whether the analysis is reviewed go
+              ;; with it: `bcat-sentence--write' reads them from the
+              ;; file that is there
+              (unless (file-exists-p file)
+                (copy-file doc file))
+              (bcat-sentence--write file text)
+              (push file files)))
+        (dolist (s sections)
+          (bcat-commentary--link-verses s commentary-source))
+        (message "Kommentar: %s nach den Sections der Quelle geteilt, ohne Abruf — %s"
+                 (file-name-nondirectory doc)
+                 (mapconcat (lambda (s) (bcat-commentary-label s commentary-source)) sections " · "))
+        (nreverse files)))))
+
 (defun bcat-commentary-state (section commentary-source)
   "What C-c u G has to do for the commentary document of SECTION of
 COMMENTARY-SOURCE: `missing' — there is none; `stale' — it is analysed
@@ -1949,23 +2240,8 @@ answer: said by number, no PDF, the next C-c u G asks again."
           (message "C-c u G: Kommentar %s %s"
                    (file-name-nondirectory (plist-get run :doc)) found)
           (bcat-status-step (plist-get run :doc) :outline found)))
-      (let* ((source (plist-get run :source))
-             (lead (bcat-commentary-lead source))
-             (parallel (bcat-sentence-parallel-source lead)))
-        ;; the verse files link the lemmata of „the“ commentary
-        ;; (`bcat-commentary-source'), not the bhāṣya's
-        (dolist (v (and (equal (expand-file-name source)
-                               (and (bcat-commentary-source lead)
-                                    (expand-file-name (bcat-commentary-source lead))))
-                        (bcat-commentary--verses (plist-get run :section) lead source)))
-          (let* ((n (plist-get v :sent-num))
-                 (assignment (bcat-commentary--verse-assignment n lead))
-                 (other (bcat-sentence--parallel-sentence n lead)))
-            (bcat-commentary--patch-links
-             (tibetan-sentence--filepath n (bcat-sentence--analysis-folder lead) lead) n lead assignment)
-            (when other
-              (bcat-commentary--patch-links (bcat-sentence-partner-file n lead)
-                                            (plist-get other :sent-num) parallel assignment)))))
+      ;; the verse files link the lemmata of „the“ commentary
+      (bcat-commentary--link-verses (plist-get run :section) (plist-get run :source))
       (run-hook-with-args 'bcat-sentence-after-fetch-functions (plist-get run :doc)))))
 
 (defun bcat-commentary--settle (doc run)

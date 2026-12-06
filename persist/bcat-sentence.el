@@ -712,6 +712,7 @@ footnote definitions in them at the end (`bcat-analysis-footnotes-last')."
 (declare-function bcat-commentary-sections "bcat-commentary" (label lead commentary-source))
 (declare-function bcat-commentary-incomplete-p "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-state "bcat-commentary" (section commentary-source))
+(declare-function bcat-commentary-follow-sections "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-label "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-file "bcat-commentary" (section commentary-source))
 (declare-function bcat-commentary-fetch "bcat-commentary" (section commentary-source &optional status-file))
@@ -2351,6 +2352,14 @@ from the same requests.  Returns (:sentences N :fired N :complete N
                                   append (mapcar (lambda (sec) (cons commentary sec))
                                                  (bcat-commentary-sections (plist-get s :section-label)
                                                                            src commentary)))))
+             ;; 6.12.: a Section head set after the analysis moves no
+             ;; sentence — the document that holds several Sections is
+             ;; divided, without a fetch and without a question
+             ;; (`bcat-commentary-follow-sections'); only then is asked
+             ;; what is stale or missing
+             (_divided (dolist (s sentences)
+                         (dolist (cs (funcall covering s))
+                           (bcat-commentary-follow-sections (cdr cs) (car cs)))))
              ;; 3.12.: a commentary analysed in other sentences than its
              ;; source has now (divided anew, `bcat-commentary-stale-p')
              ;; is fetched again with the verse — it replaces an analysis

@@ -2694,6 +2694,255 @@ document says why it was fetched."
           (should-not kinds)))
       (should-not asked))))
 
+;; ----------------------------------------------------------------------------
+;; A Section set in the source after the analysis: the document follows it
+;; without a fetch (6.12.2026, MSA IX.64/65)
+;; ----------------------------------------------------------------------------
+
+(ert-deftest bcat-commentary-overview-divided-by-segments ()
+  "6.12. (Sthiramati on MSA IX.64/65, one „Worum es geht“ for both
+verses): the overview of a document divided along a Section head.  The
+items of its lists go by the segments they name — a range counts with
+all it spans; an item that names segments of both parts, or none of the
+document's, goes to both; numbered points are counted anew; a list left
+without items goes with its label.  Prose stays whole in every part:
+it was written for the whole."
+  (let* ((overview (concat "*Wo wir sind:* Both verses.\n\n"
+                           "*Der Gedankengang:*\n"
+                           "1. In 626–628 the example.\n"
+                           "2. In 630 its explanation,\n   over two lines.\n"
+                           "3. In 634 the close.\n"
+                           "4. On 496 of the root text (2004), no segment of ours.\n\n"
+                           "*Der Kniff:* Prose that names 627 alone.\n\n"
+                           "*Beim Lesen beachten:*\n"
+                           "- 633: one for the first.\n"
+                           "- 632–635: one across both.\n\n"
+                           "*Fragen für die Diskussion:*\n"
+                           "- In 627 only the first?\n"))
+         (parts (bcat-commentary-overview-divided
+                 overview '((626 627 628 629 630 631 632 633) (634 635)))))
+    (should (equal (concat "*Wo wir sind:* Both verses.\n\n"
+                           "*Der Gedankengang:*\n"
+                           "1. In 626–628 the example.\n"
+                           "2. In 630 its explanation,\n   over two lines.\n"
+                           "3. On 496 of the root text (2004), no segment of ours.\n\n"
+                           "*Der Kniff:* Prose that names 627 alone.\n\n"
+                           "*Beim Lesen beachten:*\n"
+                           "- 633: one for the first.\n"
+                           "- 632–635: one across both.\n\n"
+                           "*Fragen für die Diskussion:*\n"
+                           "- In 627 only the first?")
+                   (car parts)))
+    (should (equal (concat "*Wo wir sind:* Both verses.\n\n"
+                           "*Der Gedankengang:*\n"
+                           "1. In 634 the close.\n"
+                           "2. On 496 of the root text (2004), no segment of ours.\n\n"
+                           "*Der Kniff:* Prose that names 627 alone.\n\n"
+                           "*Beim Lesen beachten:*\n"
+                           "- 632–635: one across both.")
+                   (cadr parts)))))
+
+(defun bcat-commentary-test--head-before (file num label)
+  "Set the Section head LABEL before sentence NUM of the source FILE."
+  (bcat-commentary-test--edit
+   file (lambda ()
+          (re-search-forward (format "^\\*\\*\\* Sentence %d\n" num))
+          (goto-char (match-beginning 0))
+          (insert "** " label "\n"))))
+
+(defun bcat-commentary-test--sentence-part (text title num)
+  "The `** Sentence NUM' part under the level-1 section TITLE of TEXT."
+  (let* ((span (bcat-commentary--l1-span text title))
+         (part (substring text (car span) (cdr span)))
+         (s (cdr (assoc (number-to-string num) (bcat-commentary--sentence-spans part)))))
+    (and s (substring part (car s) (cdr s)))))
+
+(defconst bcat-commentary-test--overview-16
+  (concat "*Wo wir sind:* Sthiramati on IX.16 and IX.17.\n\n"
+          "*Der Gedankengang:*\n"
+          "1. In 626–628 the example.\n"
+          "2. In 634–635 the close.\n\n"
+          "*Beim Lesen beachten:*\n"
+          "- 630: the vessel without water.")
+  "A „Worum es geht“ written for the whole of Sthiramati's Section IX.16.")
+
+(defun bcat-commentary-test--with-overview (doc overview &optional by-hand)
+  "Give the commentary document DOC the section „Worum es geht“ with the
+text OVERVIEW — generated (its mark), or BY-HAND (none) —, a note of the
+user's, and an older day of analysis."
+  (bcat-commentary-test--edit
+   doc (lambda ()
+         (re-search-forward "^#\\+LAST_ANALYZED:.*$")
+         (replace-match "#+LAST_ANALYZED: 2026-11-30")
+         (re-search-forward "^\\* Working Translation\n")
+         (goto-char (match-beginning 0))
+         (insert "* Worum es geht\n"
+                 (if by-hand ""
+                   (format ":PROPERTIES:\n:GENERATED_HASH: %s\n:END:\n"
+                           (bcat-analysis-overview-hash overview)))
+                 overview "\n\n")
+         (re-search-forward "^\\* My Notes\n")
+         (insert "Mine, on 630.\n"))))
+
+(ert-deftest bcat-commentary-division-of-a-document ()
+  "6.12.2026 (MSA IX.64/65): Sthiramati's Section IX.64 went on over the
+next verse, so the document of that Section held both — 798–806 on
+IX.64, 807–814 on IX.65.  Carsten, on „Sthiramati-Block je Vers
+trennen“: „Ja“.  A Section head set in the source after the analysis
+divides nothing in the sentences: the document is written in the very
+sentences the source has, only under two heads.  That is told — the
+Sections whose sentences ONE document holds, in order — from either
+Section; not for a source divided anew in its sentences (that is
+`stale' and needs a fetch), not where the later Section has a document
+of its own."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (should-not (bcat-commentary--division-of "Section IX.16" csrc))
+    (bcat-commentary-test--head-before csrc 263 "Section IX.17")
+    (should (eq 'stale (bcat-commentary-state "Section IX.16" csrc)))
+    (should (eq 'missing (bcat-commentary-state "Section IX.17" csrc)))
+    (should (equal '("Section IX.16" "Section IX.17") (bcat-commentary--division-of "Section IX.16" csrc)))
+    (should (equal '("Section IX.16" "Section IX.17") (bcat-commentary--division-of "Section IX.17" csrc)))
+    (should-not (bcat-commentary--division-of "Section IX.15" csrc))
+    ;; a document of its own for the later Section: nothing to divide
+    (let ((own (bcat-commentary-file "Section IX.17" csrc)))
+      (with-temp-file own (insert "#+TITLE: own\n"))
+      (should-not (bcat-commentary--division-of "Section IX.16" csrc))
+      (delete-file own))
+    ;; the sentences themselves divided anew: no division explains that
+    (bcat-commentary-test--join csrc 259)
+    (should-not (bcat-commentary--division-of "Section IX.16" csrc))))
+
+(ert-deftest bcat-commentary-follows-a-new-section-without-a-fetch ()
+  "The document divided along the new head, without a request: one
+document per Section, each with its header, its verse and the whole
+translation of its sentences; every sentence — text, translation,
+grammar, segments — word for word as analysed, with the day of that
+analysis; the user's notes stay in the first; a generated „Worum es
+geht“ goes by its segments (`bcat-commentary-overview-divided'), says
+that it was written for both, and keeps a mark (the next fetch replaces
+it); the undivided document is kept in archiv/.  Both are complete
+afterwards: not stale, not missing."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (let* ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+           (next (expand-file-name "comm-IX.17-savbh.org" cfolder)))
+      (bcat-commentary-test--with-overview doc bcat-commentary-test--overview-16)
+      (bcat-commentary-test--head-before csrc 263 "Section IX.17")
+      (let ((old (bcat-sentence-test--text-of doc)))
+        (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+          (should (equal (list doc next) (bcat-commentary-follow-sections "Section IX.17" csrc)))
+          (should-not kinds))
+        (let ((a (bcat-sentence-test--text-of doc))
+              (b (bcat-sentence-test--text-of next)))
+          ;; the sentences of each Section, and only they
+          (should (equal '((258 626 627) (259 628) (260 629 630) (261 631 632) (262 633))
+                         (bcat-commentary--doc-division doc)))
+          (should (equal '((263 634 635)) (bcat-commentary--doc-division next)))
+          (should-not (bcat-commentary-state "Section IX.16" csrc))
+          (should-not (bcat-commentary-state "Section IX.17" csrc))
+          ;; word for word
+          (dolist (title '("Text" "Philology"))
+            (dolist (n '(258 259 260 261 262))
+              (should (equal (bcat-commentary-test--sentence-part old title n)
+                             (bcat-commentary-test--sentence-part a title n))))
+            (should (equal (bcat-commentary-test--sentence-part old title 263)
+                           (bcat-commentary-test--sentence-part b title 263))))
+          ;; header, verse, whole translation: each its own
+          (should (string-match-p "^#\\+TITLE: Sthiramati zu MSA IX\\.16$" a))
+          (should (string-match-p "^#\\+TITLE: Sthiramati zu MSA IX\\.17$" b))
+          (should (string-match-p "^#\\+SENTENCES: 258, 259, 260, 261, 262$" a))
+          (should (string-match-p "^#\\+SENTENCES: 263$" b))
+          (should (string-match-p "^#\\+SOURCE: .*Section IX\\.17\\]\\]$" b))
+          (should (string-match-p "^#\\+LAST_ANALYZED: 2026-11-30$" a))
+          (should (string-match-p "^#\\+LAST_ANALYZED: 2026-11-30$" b))
+          (should (string-match-p "^\\*\\* Verse\n#\\+begin_verse\nཇི་ལྟར་ཆུ་ཡི་སྣོད་ཆག་ན། །\n" a))
+          (should-not (string-match-p "སྐྱེ་མཆེད་བཅུ་གཉིས" a))
+          (should (string-match-p "^\\*\\* Verse\n#\\+begin_verse\nསྐྱེ་མཆེད་བཅུ་གཉིས། །\n" b))
+          (should (string-match-p "^\\*\\* Translation\nTo show the example: .* the form of the Buddha does not appear“ —\n" a))
+          (should (string-match-p "^\\*\\* Translation\nso he says; in the same way, beings whose mental continuum …\n" b))
+          ;; the user's notes: the first document
+          (should (string-match-p "^\\* My Notes\nMine, on 630\\.$" a))
+          (should-not (string-match-p "Mine, on 630" b))
+          ;; „Worum es geht“ by its segments, said, and still marked as generated
+          (let ((oa (bcat-sentence--overview a))
+                (ob (bcat-sentence--overview b)))
+            (should (string-prefix-p "/Für MSA IX.16, MSA IX.17 zusammen geschrieben" (car oa)))
+            (should (string-prefix-p "/Für MSA IX.16, MSA IX.17 zusammen geschrieben" (car ob)))
+            (should (string-match-p "^1\\. In 626–628 the example\\.\n\n" (car oa)))
+            (should-not (string-match-p "634–635" (car oa)))
+            (should (string-match-p "^- 630: the vessel without water\\.$" (car oa)))
+            (should (string-match-p "^1\\. In 634–635 the close\\.$" (car ob)))
+            (should-not (string-match-p "Beim Lesen beachten" (car ob)))
+            (should (string-match-p "^\\*Wo wir sind:\\* Sthiramati on IX\\.16 and IX\\.17\\.$" (car ob)))
+            (should (equal (cdr oa) (bcat-analysis-overview-hash (car oa))))
+            (should (equal (cdr ob) (bcat-analysis-overview-hash (car ob)))))
+          ;; the undivided document is kept
+          (let ((kept (directory-files (expand-file-name "archiv" cfolder) t "\\`comm-IX\\.16-savbh .*\\.org\\'")))
+            (should (= 1 (length kept)))
+            (should (equal old (bcat-sentence-test--text-of (car kept)))))
+          ;; and again: nothing to do
+          (should-not (bcat-commentary-follow-sections "Section IX.16" csrc))
+          (should (equal a (bcat-sentence-test--text-of doc))))))))
+
+(ert-deftest bcat-commentary-division-keeps-an-overview-written-by-hand ()
+  "Carsten 16.11. („Am Inhalt meiner Handtexte bitte nichts ändern“): a
+„Worum es geht“ written or changed by hand is not divided — it stays in
+the first document, word for word and without a mark; the other gets
+none."
+  (bcat-commentary-test--with-msa
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+          (next (expand-file-name "comm-IX.17-savbh.org" cfolder)))
+      (bcat-commentary-test--with-overview doc bcat-commentary-test--overview-16 t)
+      (bcat-commentary-test--head-before csrc 263 "Section IX.17")
+      (should (bcat-commentary-follow-sections "Section IX.16" csrc))
+      (should (equal (cons bcat-commentary-test--overview-16 nil)
+                     (bcat-sentence--overview (bcat-sentence-test--text-of doc))))
+      (should-not (bcat-sentence--overview (bcat-sentence-test--text-of next)))
+      (should (equal '((263 634 635)) (bcat-commentary--doc-division next))))))
+
+(ert-deftest bcat-commentary-relayout-and-fetch-follow-the-sections ()
+  "Both ways to the document take the step.  C-c u L on the document
+divides it before it sets it anew.  C-c u G on a verse whose commentary
+is `stale' or `missing' only because of the new head divides — it does
+not ask whether to analyse the commentary again and sends no request
+for it (the verse IX.17 itself, not yet analysed, is fetched)."
+  (bcat-commentary-test--with-msa
+    (bcat-commentary-test--bhasya-with-verse src)
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36))
+    (let ((doc (expand-file-name "comm-IX.16-savbh.org" cfolder))
+          (next (expand-file-name "comm-IX.17-savbh.org" cfolder))
+          (asked '()))
+      (bcat-commentary-test--head-before csrc 263 "Section IX.17")
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) nil)))
+        (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+          (bcat-sentence-test--fetch-n src 38)
+          (should-not (cl-find-if (lambda (k) (string-prefix-p "bcat-commentary" k)) kinds))))
+      (should-not asked)
+      (should (file-exists-p next))
+      (should-not (bcat-commentary-state "Section IX.16" csrc))
+      (should-not (bcat-commentary-state "Section IX.17" csrc))
+      ;; C-c u L: the same from the document
+      (delete-file next)
+      (with-temp-file doc (insert (bcat-sentence-test--text-of
+                                   (car (directory-files (expand-file-name "archiv" cfolder) t "\\.org\\'")))))
+      (should (eq 'stale (bcat-commentary-state "Section IX.16" csrc)))
+      ;; … and every document the division wrote is set anew with it
+      (let* ((set '())
+             (spy (lambda (file) (push (file-name-nondirectory file) set))))
+        (advice-add 'bcat-commentary-relayout-file :before spy)
+        (unwind-protect (bcat-commentary-relayout-file doc)
+          (advice-remove 'bcat-commentary-relayout-file spy))
+        (should (equal '("comm-IX.16-savbh.org" "comm-IX.17-savbh.org") (sort set #'string<))))
+      (should (file-exists-p next))
+      (should-not (bcat-commentary-state "Section IX.16" csrc))
+      (should-not (bcat-commentary-state "Section IX.17" csrc)))))
+
 (ert-deftest bcat-commentary-export-info ()
   "The commentary's PDF goes beside the verse's: on the reMarkable in the
 folder of the work the verses belong to, named after the document; on
