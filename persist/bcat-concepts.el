@@ -17,6 +17,15 @@
 ;;     parentheses after the term — never with the terms at the head of
 ;;     an entry: those stay as the analyses and the linking to the zettels
 ;;     (bcat-zettel.el) left them;
+;;   - for a note WITHOUT a term at its head it names the term the note
+;;     explains (Carsten 6.12.2026, after the condensed of MSA IX.65:
+;;     „Der Begriff svaparārtha … ist ein zentrales Konzept …“ stood in
+;;     the list as prose, āśraya was explained four times; 146 of the 425
+;;     concept notes of the course folders begin so), and gives a note
+;;     that explains several terms one after the other in parts.  The
+;;     tool sets the term at the head, as the note has it, and what then
+;;     has the headword of another entry is one entry with it — each
+;;     concept once, as in the list itself (`bcat-handout-merged-concepts');
 ;;   - the answer is kept beside those of the sentence file
 ;;     \(analysis/.answers/<lead>-concepts.eld) and holds as long as the
 ;;     list is the same — a note changed, an entry more, and it is asked
@@ -48,6 +57,7 @@
 (require 'bcat-handout)
 
 (declare-function bcat-status-step "bcat-status" (file key text))
+(declare-function bcat-zettel-concept-plain "bcat-zettel" (text))
 (declare-function tibetan-discussion--submit "tibetan-translation-discussion" (kind file prompts land &optional fail))
 (declare-function tibetan-discussion-paper--temp-source-p "tibetan-discussion-paper" (file))
 
@@ -83,7 +93,7 @@ condensed already, or there are none."
 ;; ----------------------------------------------------------------------------
 
 (defconst bcat-concepts--schema
-  "{\"concepts\": [{\"n\": 1, \"paren\": \"…\", \"note\": \"…\"}]}"
+  "{\"concepts\": [{\"n\": 1, \"term\": \"…\", \"paren\": \"…\", \"note\": \"…\"}]}"
   "The JSON contract of the request (`bcat-concepts-system-prompt').")
 
 (defun bcat-concepts-system-prompt ()
@@ -98,6 +108,8 @@ every language, so the prompt cache stays warm."
    "- Terms of the original (Sanskrit, Tibetan, Pāli, Chinese), proper names and titles of works stay exactly as they are written, with their diacritics and their markup (*bold*, /italics/). A rendering of a term that the note gives in quotation marks is rendered in the language named, in quotation marks of that language.\n"
    "- paren: what stands in the parentheses after the term, without the parentheses. A term of the original there stays exactly as it is; a rendering or a remark is put into the language named. \"\" when the entry has no parentheses.\n"
    "- The terms at the head of an entry are not repeated in the answer.\n"
+   "- term: only for an entry WITHOUT a term at its head — the term of the original that its note explains, exactly as the note writes it (its diacritics; no markup, not translated), so that a reader finds the note under it. \"\" when the note names no such term, and for every entry that has a term at its head.\n"
+   "- An entry without a term at its head whose note explains several terms one after the other („The term X …. The term Y ….“) is given as several objects with the same n, in the order of the note: each with its term and its part of the note; together the parts are the whole note. A note that explains two terms together, as a pair, stays one object, its term both of them joined by „ · “.\n"
    "- Plain prose in the register of the notes; nothing about yourself or your method.\n"
    "- JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe."))
 
@@ -116,10 +128,12 @@ would print them, without links."
      "\nPut the notes into the language named now.")))
 
 (defun bcat-concepts--read (response count)
-  "The answer in Claude's RESPONSE for a list of COUNT entries, as
-\((PAREN . NOTE) …) in their order — PAREN nil when it gives none —, or
-nil when it does not cover the list: no JSON, an entry missing, a note
-empty."
+  "The answer in Claude's RESPONSE for a list of COUNT entries: per
+entry, in their order, the parts it is given in — ((PAREN NOTE TERM) …),
+PAREN and TERM nil when it gives none; several where the answer has
+several objects with the number of the entry (a note without a head that
+explains several terms).  nil when it does not cover the list: no JSON,
+an entry missing, a number no entry has, a note empty."
   (let* ((object (bcat-analysis-read-object response))
          (given (and object (append (alist-get 'concepts object) nil)))
          (text (lambda (item key)
@@ -129,13 +143,72 @@ empty."
                    (let ((v (and (consp item) (alist-get 'n item))))
                      (cond ((integerp v) v)
                            ((stringp v) (string-to-number v)))))))
-    (when (and given (= (length given) count))
+    (when (and given
+               (cl-every (lambda (item)
+                           (let ((n (funcall number item)))
+                             (and n (<= 1 n count) (funcall text item 'note))))
+                         given))
       (let ((out (cl-loop for i from 1 to count
-                          for item = (cl-find-if (lambda (g) (equal i (funcall number g))) given)
-                          for note = (funcall text item 'note)
-                          while note
-                          collect (cons (funcall text item 'paren) note))))
-        (and (= (length out) count) out)))))
+                          collect (cl-loop for item in given
+                                           when (equal i (funcall number item))
+                                           collect (list (funcall text item 'paren)
+                                                         (funcall text item 'note)
+                                                         (funcall text item 'term))))))
+        (and (cl-every #'identity out) out)))))
+
+(defun bcat-concepts--parts (given)
+  "GIVEN, what a kept answer gives one entry, as its parts ((PAREN NOTE
+TERM) …) — an answer kept before 6.12.2026 has (PAREN . NOTE): one part,
+no term."
+  (if (stringp (cdr given))
+      (list (list (car given) (cdr given) nil))
+    given))
+
+(defun bcat-concepts--term-names (term)
+  "The terms TERM names, the answer's field for a note without a head —
+several joined by „·“ —, each without markup."
+  (and term
+       (delete "" (mapcar (lambda (name) (string-trim name "[ \t*/]+" "[ \t*/]+"))
+                          (split-string term "·")))))
+
+(defun bcat-concepts--head (name text)
+  "NAME, a term the answer names for an entry without a head, as that
+entry — TEXT, as it was noted — has it: in its emphasis and with the
+tool's link, in bold where it stands there plain.  nil when TEXT does
+not name it: the term of a note is the note's own."
+  (let ((case-fold-search t)
+        (quoted (regexp-quote name)))
+    (cond ((string-match (concat "\\([*/]\\)\\(?:\\[\\[denote:[^]\n]+\\]\\[" quoted "\\]\\]\\|" quoted "\\)\\1")
+                         text)
+           (match-string 0 text))
+          ((let ((plain (bcat-concepts--plain text)))
+             (and (string-match quoted plain)
+                  (concat "*" (match-string 0 plain) "*")))))))
+
+(defun bcat-concepts--given-entries (entry given)
+  "ENTRY of the list in the language of the condensed, as the entries it
+is printed in, from GIVEN, what the kept answer gives it
+\(`bcat-concepts--parts').  An entry with its head keeps it: its note
+from the answer — all of it, were it given in parts —, what stands in
+parentheses too, where the entry has parentheses.  An entry without a
+head (6.12.2026) is an entry per part: under the term the answer names
+for it, as the note has it (`bcat-concepts--head'; two terms: a group) —
+and as it is where the answer names none, or one the note does not have."
+  (let ((parts (bcat-concepts--parts given)))
+    (if (not (plist-get entry :text))
+        (let ((entry (plist-put (copy-sequence entry) :rest (mapconcat #'cadr parts " ")))
+              (paren (car (car parts))))
+          (list (if (and paren (plist-get entry :paren))
+                    (plist-put entry :paren paren)
+                  entry)))
+      (mapcar (lambda (part)
+                (pcase-let* ((`(,_paren ,note ,term) part)
+                             (heads (mapcar (lambda (name) (bcat-concepts--head name (plist-get entry :text)))
+                                            (bcat-concepts--term-names term))))
+                  (if (or (null heads) (memq nil heads))
+                      (list :text note :keys (list (bcat-zettel-concept-plain note)))
+                    (bcat-handout-concept-entry heads nil note (cdr heads)))))
+              parts))))
 
 ;; ----------------------------------------------------------------------------
 ;; The answer is kept
@@ -199,22 +272,18 @@ as it is now — or FRESH asks for a new one."
   "The key concepts of the passage of HANDOUT in the language of the
 condensed, as the list is printed — its heads as they are, the notes and
 what stands in parentheses from the answer kept for the list as it is
-now.  nil without such an answer, and when the notes are in that
-language already: then the list is printed as it is (:concepts)."
+now; a note without a head under the term the answer names for it, and
+each concept once (`bcat-concepts--given-entries',
+`bcat-handout-merged-concepts').  nil without such an answer, and when
+the notes are in that language already: then the list is printed as it
+is (:concepts)."
   (let ((answer (bcat-concepts--answer handout)))
     (when answer
       (bcat-handout-concepts-text
-       (cl-mapcar
-        (lambda (entry given)
-          (let ((entry (copy-sequence entry)))
-            (if (plist-get entry :text)
-                (plist-put entry :text (cdr given))
-              (setq entry (plist-put entry :rest (cdr given)))
-              ;; parentheses only where the entry has them
-              (if (and (car given) (plist-get entry :paren))
-                  (plist-put entry :paren (car given))
-                entry))))
-        (bcat-concepts--entries handout) answer)))))
+       ;; a note that got its term may be the concept of another entry
+       (bcat-handout-merged-concepts
+        (cl-mapcan #'bcat-concepts--given-entries
+                   (bcat-concepts--entries handout) answer))))))
 
 ;; ----------------------------------------------------------------------------
 ;; The request goes out

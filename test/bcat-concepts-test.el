@@ -91,7 +91,7 @@ ends without an answer.  Binds KINDS and PROMPTS (latest first)."
 list, numbered, as the condensed would print them — without the links to
 the zettels, which are the tool's.  The answer is asked for as JSON, per
 entry what stands in parentheses and the note; the terms at the head are
-not asked for again."
+not asked for again — a term only for a note without one (6.12.2026)."
   (bcat-concepts-test--with-lead
     (let* ((bcat-analysis-overview-language "de")
            (handout (bcat-concepts-test--handout
@@ -106,8 +106,9 @@ not asked for again."
       (should (string-match-p "^2\\. /zla ba/ (candra): the moon\\.$" user))
       (should (string-match-p "^3\\. The \\*vineya\\* are the beings to be trained\\.$" user))
       (should-not (string-match-p "denote:" user))
-      (should (string-match-p (regexp-quote "{\"concepts\": [{\"n\": 1, \"paren\": \"…\", \"note\": \"…\"}]}") system))
+      (should (string-match-p (regexp-quote "{\"concepts\": [{\"n\": 1, \"term\": \"…\", \"paren\": \"…\", \"note\": \"…\"}]}") system))
       (should (string-match-p "stay exactly as they are" system))
+      (should (string-match-p "are not repeated in the answer" system))
       ;; the same for every passage: the prompt cache stays warm
       (should-not (string-match-p "German\\|bimba" system)))))
 
@@ -221,6 +222,99 @@ the answer."
         (bcat-concepts-fetch handout))
       (should (equal (concat "/gnas/ · /rten/ (āśraya): Grundlage, Stütze oder Grund.\n\n"
                              "/rten/ · /gnas/: āśraya und sthāna — „Stütze“ und „Aufenthaltsort“.")
+                     (bcat-concepts-text handout))))))
+
+(ert-deftest bcat-concepts-names-the-term-of-a-note-without-a-head ()
+  "Carsten 6.12.2026 („2. ja“), after the condensed of MSA IX.65: three
+of its key concepts were prose without a headword („Der Begriff
+svaparārtha … ist ein zentrales Konzept …“), and āśraya was explained
+four times.  A third of the concept notes of the course folders begin so
+\(146 of 425: „The term *X* (…) is …“, „*X* — …“).  The request that
+puts the list into the language of the condensed names, for an entry
+without a term at its head, the term its note explains — and gives a
+note that explains several terms one after the other as several objects
+with the number of the entry.  The tool sets the term at the head, as
+the note has it (in its emphasis, with its link), and what then has the
+headword of another entry is one entry with it: each concept once, the
+note of the first.  A note that names no term stays as it is."
+  (bcat-concepts-test--with-lead
+    (let* ((bcat-analysis-overview-language "de")
+           (handout (bcat-concepts-test--handout
+                     lead "en"
+                     "*āśraya* ('basis'): the support on which something rests."
+                     (concat "The term *[[denote:20261105T140035][svaparārtha]]* ('aim of self and others') is central. "
+                             "The term *āśraya* ('basis') is the support of the other bodies.")
+                     "The term prabhāvita conveys the bringing forth."
+                     "Basis, support, or ground."))
+           (system (bcat-concepts-system-prompt)))
+      (should (string-match-p (regexp-quote "{\"n\": 1, \"term\": \"…\", \"paren\": \"…\", \"note\": \"…\"}") system))
+      (should (string-match-p "several objects with the same n" system))
+      (bcat-concepts-test--with-request
+          (concat "{\"concepts\": ["
+                  "{\"n\": 1, \"term\": \"\", \"paren\": \"„Grundlage“\", \"note\": \"die Stütze, auf der etwas ruht.\"}, "
+                  "{\"n\": 2, \"term\": \"svaparārtha\", \"paren\": \"\", \"note\": \"Der Begriff *svaparārtha* („Ziel des Selbst und anderer“) ist zentral.\"}, "
+                  "{\"n\": 2, \"term\": \"āśraya\", \"paren\": \"\", \"note\": \"Der Begriff *āśraya* („Grundlage“) ist die Stütze der anderen Körper.\"}, "
+                  "{\"n\": 3, \"term\": \"prabhāvita\", \"paren\": \"\", \"note\": \"Der Begriff prabhāvita vermittelt das Hervorbringen.\"}, "
+                  "{\"n\": 4, \"term\": \"\", \"paren\": \"\", \"note\": \"Grundlage, Stütze oder Grund.\"}]}")
+        (should (bcat-concepts-fetch handout)))
+      (should-not (bcat-concepts-pending-p handout))
+      (should (equal (concat "*āśraya* („Grundlage“): die Stütze, auf der etwas ruht.\n\n"
+                             "*[[denote:20261105T140035][svaparārtha]]*: Der Begriff *svaparārtha* („Ziel des Selbst und anderer“) ist zentral.\n\n"
+                             "*prabhāvita*: Der Begriff prabhāvita vermittelt das Hervorbringen.\n\n"
+                             "Grundlage, Stütze oder Grund.")
+                     (bcat-concepts-text handout))))))
+
+(ert-deftest bcat-concepts-a-term-must-stand-in-its-note ()
+  "The term of a note without a head is the note's own: one the entry
+does not name is none, and the note is printed as it is.  Two terms a
+note explains together — joined by „·“ in the answer — are a group, a
+concept of its own beside the entry of either.  An entry that has its
+head keeps it, whatever the answer names; given as two objects, it is
+one entry with both notes.  An answer that leaves an entry out, or has
+one too many, is not kept."
+  (bcat-concepts-test--with-lead
+    (let* ((bcat-analysis-overview-language "de")
+           (handout (bcat-concepts-test--handout
+                     lead "en"
+                     "*stong pa* (śūnya): empty."
+                     "The dyad *stong pa* and /snying rje/ is the Mahāyāna pairing."
+                     "A remark on the passage.")))
+      (bcat-concepts-test--with-request
+          (concat "{\"concepts\": ["
+                  "{\"n\": 1, \"term\": \"śūnyatā\", \"paren\": \"śūnya\", \"note\": \"leer.\"}, "
+                  "{\"n\": 1, \"term\": \"\", \"paren\": \"\", \"note\": \"Ein Nachsatz.\"}, "
+                  "{\"n\": 2, \"term\": \"*stong pa* · snying rje\", \"paren\": \"\", \"note\": \"Die Dyade *stong pa* und /snying rje/ ist das Paar des Mahāyāna.\"}, "
+                  "{\"n\": 3, \"term\": \"ālayavijñāna\", \"paren\": \"\", \"note\": \"Eine Bemerkung zur Stelle.\"}]}")
+        (bcat-concepts-fetch handout))
+      (should (equal (concat "*stong pa* (śūnya): leer. Ein Nachsatz.\n\n"
+                             "*stong pa* · /snying rje/: Die Dyade *stong pa* und /snying rje/ ist das Paar des Mahāyāna.\n\n"
+                             "Eine Bemerkung zur Stelle.")
+                     (bcat-concepts-text handout)))
+      ;; not covering the list: an entry left out, one too many
+      (dolist (answer (list (concat "{\"concepts\": [{\"n\": 1, \"term\": \"\", \"note\": \"leer.\"}, "
+                                    "{\"n\": 1, \"term\": \"\", \"note\": \"noch einmal.\"}, "
+                                    "{\"n\": 3, \"term\": \"\", \"note\": \"Bemerkung.\"}]}")
+                            (concat "{\"concepts\": [{\"n\": 1, \"note\": \"leer.\"}, {\"n\": 2, \"note\": \"Dyade.\"}, "
+                                    "{\"n\": 3, \"note\": \"Bemerkung.\"}, {\"n\": 4, \"note\": \"zu viel.\"}]}")))
+        (when (file-exists-p (bcat-concepts--store lead))
+          (delete-file (bcat-concepts--store lead)))
+        (bcat-concepts-test--with-request answer
+          (bcat-concepts-fetch handout))
+        (should (bcat-concepts-pending-p handout))
+        (should-not (bcat-concepts-text handout))))))
+
+(ert-deftest bcat-concepts-answer-kept-before-holds ()
+  "An answer kept before 6.12.2026 — per entry what stands in parentheses
+and the note, no term — holds as long as the list is the same: it is
+printed as it was, and nothing is asked."
+  (bcat-concepts-test--with-lead
+    (let* ((bcat-analysis-overview-language "de")
+           (handout (bcat-concepts-test--handout
+                     lead "en" "*bimba* ('image'): the reflected image." "The *vineya* are the beings to be trained.")))
+      (bcat-concepts--keep lead (bcat-concepts--key handout)
+                           '(("„Bild“" . "das gespiegelte Bild.") (nil . "Die *vineya* sind die zu Schulenden.")))
+      (should-not (bcat-concepts-pending-p handout))
+      (should (equal "*bimba* („Bild“): das gespiegelte Bild.\n\nDie *vineya* sind die zu Schulenden."
                      (bcat-concepts-text handout))))))
 
 ;; ----------------------------------------------------------------------------

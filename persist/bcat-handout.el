@@ -553,6 +553,19 @@ segment, not among the translations compared; only for a sentence with
 ;; The key concepts of a passage
 ;; ----------------------------------------------------------------------------
 
+(defun bcat-handout-concept-entry (terms paren rest &optional group)
+  "The entry of a concept with TERMS at its head — each with its markup
+\(and its link) —, PAREN in parentheses after them (or nil) and the note
+REST: (:term TERM :more TERMS :paren PAREN :rest REST :keys NAMES), TERM
+the first, TERMS the further ones, latest first.  Its names: each term
+and its equivalents in PAREN (`bcat-zettel-concept-equivalents') — with
+GROUP the group alone, in whatever order: a concept of its own."
+  (list :term (car terms) :more (reverse (cdr terms)) :paren paren :rest rest
+        :keys (let ((names (mapcar #'bcat-zettel-concept-plain terms)))
+                (if group
+                    (list (string-join (sort names #'string<) " · "))
+                  (append names (bcat-zettel-concept-equivalents paren))))))
+
 (defun bcat-handout--concept-entries (text)
   "TEXT, the concepts noted at one segment, as its entries — a paragraph
 may have several („/rdo rje gdan/ (vajrāsana): … /bdud/ (Māra): …“) —,
@@ -574,14 +587,10 @@ own (:text; its key the text)."
         (push (list :text lead :keys (list (bcat-zettel-concept-plain lead))) out))
       (cl-loop for (start . rest) on starts
                do (pcase-let ((`(,_beg ,head-end ,term ,paren ,more ,group) start))
-                    (push (list :term term :more (reverse more) :paren paren
-                                :rest (string-trim (substring text head-end
-                                                              (if rest (car (car rest)) (length text))))
-                                :keys (let ((names (mapcar #'bcat-zettel-concept-plain (cons term more))))
-                                        (if group
-                                            ;; a group is a concept of its own, in whatever order
-                                            (list (string-join (sort names #'string<) " · "))
-                                          (append names (bcat-zettel-concept-equivalents paren)))))
+                    (push (bcat-handout-concept-entry
+                           (cons term more) paren
+                           (string-trim (substring text head-end (if rest (car (car rest)) (length text))))
+                           group)
                           out)))
       (nreverse out))))
 
@@ -606,24 +615,31 @@ concept at several segments or in both languages — two entries that
 share a name, the term or its equivalent in parentheses
 \(`bcat-zettel-concept-equivalents') — is one entry: the note of the
 first, under the terms of both (:more).  nil when there is none."
+  (bcat-handout-merged-concepts
+   (cl-loop for text in texts append (bcat-handout--concept-entries text))))
+
+(defun bcat-handout-merged-concepts (entries)
+  "ENTRIES (`bcat-handout--concept-entries', in the order of the text)
+with each concept once: entries that share a name are one — the note of
+the first, under the terms of both (:more).  ENTRIES themselves stay as
+they are."
   (let ((kept '()))
-    (dolist (text texts)
-      (dolist (entry (bcat-handout--concept-entries text))
-        (let ((same (cl-find-if (lambda (k) (cl-intersection (plist-get k :keys) (plist-get entry :keys)
-                                                             :test #'equal))
-                                kept)))
-          (if (not same)
-              (push entry kept)
-            ;; its terms beside the first one's, where that does not name them
-            (when (and (plist-get entry :term) (plist-get same :term))
-              (dolist (term (cons (plist-get entry :term) (reverse (plist-get entry :more))))
-                (let ((name (bcat-zettel-concept-plain term)))
-                  (unless (or (member name (plist-get same :keys))
-                              (member name (mapcar #'bcat-zettel-concept-plain
-                                                   (cons (plist-get same :term) (plist-get same :more)))))
-                    (plist-put same :more (cons term (plist-get same :more)))))))
-            (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
-                                            :test #'equal))))))
+    (dolist (entry entries)
+      (let ((same (cl-find-if (lambda (k) (cl-intersection (plist-get k :keys) (plist-get entry :keys)
+                                                           :test #'equal))
+                              kept)))
+        (if (not same)
+            (push (copy-sequence entry) kept)
+          ;; its terms beside the first one's, where that does not name them
+          (when (and (plist-get entry :term) (plist-get same :term))
+            (dolist (term (cons (plist-get entry :term) (reverse (plist-get entry :more))))
+              (let ((name (bcat-zettel-concept-plain term)))
+                (unless (or (member name (plist-get same :keys))
+                            (member name (mapcar #'bcat-zettel-concept-plain
+                                                 (cons (plist-get same :term) (plist-get same :more)))))
+                  (plist-put same :more (cons term (plist-get same :more)))))))
+          (plist-put same :keys (cl-union (plist-get same :keys) (plist-get entry :keys)
+                                          :test #'equal)))))
     (nreverse kept)))
 
 (defun bcat-handout-concepts-text (entries)
