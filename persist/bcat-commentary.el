@@ -1268,7 +1268,7 @@ Rules:
 %s
 - In translations, give a quoted verse line in quotation marks — never a verse line's number (that belongs in lemma).
 - sentences: one entry per given sentence; grammar: its syntax in one or two sentences — clauses and their linkage, the quotation markers (zhes bya ba …).
-- A long commentary comes in parts. When the request shows what stands before or after the part, read it with the part — a sentence of the part may take up or prepare what stands there; point to a segment of it by its number where that helps — and never write that a gloss, an explanation or the rest of a sentence is not given, not shown or missing when the request shows it. Analyse and return only the segments of the part itself.
+- A long commentary comes in parts. When the request shows what stands before or after the part, read it with the part — a sentence of the part may take up or prepare what stands there; point to a segment of it by its number where that helps. What stands there belongs to the commentary like the part itself: a gloss, an explanation or the rest of a sentence that the request shows there is at hand, and you write about it as about any other sentence. Analyse and return only the segments of the part itself.
 %s
 - JSON escaping: only \\\" and \\\\ — never a backslash before an apostrophe.
 %s- Write glosses, notes and explanations in %s; the overview in German. Never mention yourself."

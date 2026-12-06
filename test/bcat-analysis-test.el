@@ -1255,6 +1255,24 @@ own — and to point to a segment by that number."
     (should (string-match-p "never count the segments yourself" prompt))
     (should (string-match-p "point to it by this number" prompt))))
 
+(ert-deftest bcat-analysis-prompts-keep-the-request-out-of-print ()
+  "6.12. (Prüfung MSA IX.64/65, Runde 2): the print spoke of what only
+the fetch knows — „das Material des Requests lässt die Frage offen“,
+„the commentary continues in sentences 812–814 (not analysed here)“,
+„(nicht Teil dieses Abschnitts)“ — and called segments pādas („pāda
+305“ for a half-verse, „pāda 1884“ for a segment of the commentary).
+Every analysis is told that the reader never sees the request and that
+a number names a segment; the rules quote none of those wordings."
+  (require 'bcat-commentary)
+  (dolist (prompt (list (bcat-analysis-system-prompt "en")
+                        (bcat-analysis-sanskrit-system-prompt "en")
+                        (bcat-analysis-tibetan-system-prompt "en" t)
+                        (bcat-commentary-system-prompt "en")))
+    (should (string-match-p "The reader never sees this request" prompt))
+    (should (string-match-p "name the source itself" prompt))
+    (should (string-match-p "A number names a segment, never a pāda" prompt))
+    (should-not (string-match-p "not analysed\\|not given, not shown\\|Material des" prompt))))
+
 (ert-deftest bcat-analysis-read-reports-truncation ()
   "30.10., AS sentence 2: the answer ended after 41 283 characters in the
 middle of „grammar“ — Claude had reached the output limit.  C-c u G
