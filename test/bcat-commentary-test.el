@@ -2119,6 +2119,45 @@ The rule stands in the system prompt of each."
             (should (string-match-p (regexp-quote "[626] dpe bstan pa'i phyir/") (cdr tib)))
             (should-not (string-match-p "The bhāṣya — " (cdr tib)))))))))
 
+(ert-deftest bcat-commentary-request-reads-the-other-layers ()
+  "6.12. (Prüfung MSA IX.64/65: /gnas bcas pa/ not taken as /sāśraya/,
+/bsdu ba/ not as /saṃgraha/, the three bodies assigned against the
+bhāṣya): the request of a commentator's Section is given the verses it
+comments on in Sanskrit and their bhāṣya in both languages — Sthiramati
+explains the bhāṣya too, and his Tibetan renders their terms.  Not the
+Tibetan verse a second time, not his own text.  The bhāṣya's request
+\(the Tibetan source as a commentary) is given the verse in Sanskrit and
+the commentators.  The rule stands in the system prompt."
+  (let* ((layers '(("The verse — Sanskrit" "MSA IX.16" "[92] yathodabhājane bhinne")))
+         (verse '((139 . "ji ltar chu yi snod chag na/ /")))
+         (part '((260 (630 "དཔེར་ན།" "dper na/"))))
+         (plain (bcat-commentary-user-prompt verse part nil))
+         (user (bcat-commentary-user-prompt verse part nil nil nil nil nil layers)))
+    (should-not (string-match-p "other layers" plain))
+    (should (string-match-p (regexp-quote "The verse — Sanskrit:\nMSA IX.16\n[92] yathodabhājane bhinne") user))
+    (should (< (string-match "The verse (Tibetan, by line)" user)
+               (string-match "The verse — Sanskrit:" user)
+               (string-match "The commentary — sentences" user))))
+  (should (string-match-p "- Other layers: " (bcat-commentary-system-prompt "en")))
+  (bcat-commentary-test--with-msa
+    (bcat-commentary-test--with-siglum csrc "D4034")
+    ;; the commentator: Section IX.16 covers IX.16 and IX.17
+    (should (equal '("The verse — Sanskrit" "The bhāṣya — Sanskrit" "The bhāṣya — Tibetan")
+                   (mapcar #'car (bcat-commentary--request-layers "Section IX.16" src csrc))))
+    ;; the bhāṣya as a commentary: its Sanskrit goes with the passage
+    (should (equal '("The verse — Sanskrit" "Sthiramati (D4034)")
+                   (mapcar #'car (bcat-commentary--request-layers "Section IX.16" src tsrc))))
+    (bcat-sentence-test--with-stubs #'bcat-commentary-test--answers
+      (bcat-sentence-test--fetch-n src 36)
+      (let ((user (cddr (assoc "bcat-commentary-1" (cl-mapcar #'cons kinds prompts)))))
+        (should user)
+        (should (string-match-p (regexp-quote "The verse — Sanskrit:\nMSA IX.16\n[92] yathodabhājane bhinne") user))
+        (should (string-match-p "MSA IX\\.17\n\\[95\\] dvādaśāyatanāni" user))
+        (should (string-match-p (regexp-quote "The bhāṣya — Sanskrit:\nMSA IX.16\natha pañcamaḥ ślokaḥ /") user))
+        (should (string-match-p "The bhāṣya — Tibetan:\nMSA IX\\.16\nlnga pa 'dis ni" user))
+        (should-not (string-match-p "The verse — Tibetan:" user))
+        (should-not (string-match-p "Sthiramati (D4034):" user))))))
+
 (ert-deftest bcat-commentary-fetch-only-what-is-missing ()
   "The verse analysed, the commentary not (or the other way round):
 C-c u G does only what is missing.  From Sthiramati's source it goes to

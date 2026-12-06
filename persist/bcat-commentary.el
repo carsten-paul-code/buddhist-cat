@@ -550,7 +550,14 @@ analysis against the other layers (`bcat-analysis--layers-rule')."
          (numbered (lambda (pairs)
                      (mapcar (lambda (g) (format "[%d] %s" (car g) (string-trim (cdr g)))) pairs))))
     (cl-remove-if
-     (lambda (layer) (or (null (cddr layer)) (member (car layer) skip)))
+     (lambda (layer)
+       (or (null (cddr layer))
+           (cl-some (lambda (key)
+                      (if (and (stringp key) (stringp (car layer)))
+                          ;; a source by its file, however its path is written
+                          (file-equal-p key (car layer))
+                        (eq key (car layer))))
+                    skip)))
      (append
       (list
        (cons 'verse-sanskrit
@@ -1269,8 +1276,8 @@ Rules:
             (bcat-analysis--tibetan-segment-rules lang)
             ;; 16.11.: „Worum es geht“ — what the commentator does
             (bcat-analysis--overview-rule)
-            ;; 5.12.: what stands in print
-            (bcat-analysis--print-rules) lang)))
+            ;; 6.12.: the other layers on the verse; 5.12.: what stands in print
+            (concat bcat-analysis--layers-rule (bcat-analysis--print-rules)) lang)))
 
 (defun bcat-commentary--context-block (head sentences)
   "HEAD and SENTENCES ((NUM (SEG TIBETAN WYLIE) …) …) as lines to read
@@ -1285,7 +1292,24 @@ no more; \"\" without sentences."
                                             (cdr s) "\n")))
                        sentences "\n"))))
 
-(defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit following around)
+(defun bcat-commentary--request-layers (section lead commentary-source)
+  "The other layers on the verses SECTION of COMMENTARY-SOURCE comments
+on, for its request: ((NAME . LINES) …) of `bcat-commentary-layers'
+without what the request gives itself — the Tibetan verse (its lines
+head the request), the commentary's own text, and for the bhāṣya
+\(`bcat-commentary-bhasya-p') the bhāṣya in both languages: the Tibetan
+is the passage, the Sanskrit goes with it.  A commentator is given the
+verses in Sanskrit and their bhāṣya — he explains both, and a
+commentary kept in Tibetan renders their terms (6.12., Prüfung MSA
+IX.64/65: /gnas bcas pa/ is /sāśraya/, /bsdu ba/ is /saṃgraha/)."
+  (mapcar #'cdr
+          (bcat-commentary-layers
+           (bcat-commentary--verses section lead commentary-source) lead
+           (append (list 'verse-tibetan commentary-source)
+                   (and (bcat-commentary-bhasya-p commentary-source)
+                        '(bhasya-sanskrit bhasya-tibetan))))))
+
+(defun bcat-commentary-user-prompt (verse sentences refs &optional context sanskrit following around layers)
   "The user prompt of a commentary request: VERSE ((NUM . WYLIE) …) the
 Tibetan verse lines, SENTENCES ((NUM (SEG TIBETAN WYLIE) …) …) the
 commentary, REFS ((NAME . TEXT) …), CONTEXT the source's
@@ -1298,7 +1322,8 @@ AFTER), sentences as SENTENCES: what stands before and after them when
 the commentary goes in parts (`bcat-commentary--chunks') — 6.12.,
 Prüfung MSA IX.64: the last sentence of the first part „opens the
 subsequent prose gloss (not given here)“, and the gloss stood in the
-second."
+second.  LAYERS ((NAME . LINES) …): the other layers on the verse, to
+check against (`bcat-commentary--request-layers', 6.12.)."
   (concat
    (if context (concat (mapconcat #'identity context "\n") "\n\n") "")
    "The verse (Tibetan, by line):\n"
@@ -1319,6 +1344,7 @@ second."
                                                      (mapconcat #'identity (cddr following) " ")))))
                           "\n"))
      "")
+   (bcat-analysis--layers-block layers)
    (bcat-commentary--context-block
     "\n\nBefore this part of the commentary stands (to read with it — analyse none of it, return no segment of it):\n"
     (car around))
@@ -1720,6 +1746,8 @@ the run ends and the next C-c u G asks again."
                                                 (bcat-sentence--bhasya-segs v lead)))))
          ;; 5.12.: the verse that follows — a commentator goes on to it
          (following (bcat-commentary--following (plist-get run :section) lead source))
+         ;; 6.12.: the other layers on the verses, to check against
+         (layers (bcat-commentary--request-layers (plist-get run :section) lead source))
          (dm (plist-get run :dm))
          (entries (lambda (part)
                     (mapcar (lambda (s)
@@ -1743,7 +1771,7 @@ the run ends and the next C-c u G asks again."
          (lambda ()
            (cons (bcat-commentary-system-prompt (or (plist-get meta :target-lang) "en"))
                  (bcat-commentary-user-prompt verse sentences refs (plist-get meta :claude-context)
-                                              sanskrit following around)))
+                                              sanskrit following around layers)))
          (lambda (_f response) (bcat-commentary--land doc k response))
          (lambda (_f reason) (bcat-commentary--fail doc k reason)))))))
 
